@@ -9,12 +9,13 @@ use chrono::{Local, NaiveDate, Utc};
 use rusqlite::Connection;
 use serde::Serialize;
 use shared::{
-    AppSettings, Context, ContextId, ContextInput, FolderOpener, LocalResource, NewTask,
-    OpenReport, ResourceId, ResourceKind, Task, TaskId, TasksChanged, TodayView, event,
+    AppSettings, Context, ContextId, ContextInput, FocusSnapshot, FolderOpener, LocalResource,
+    NewTask, OpenReport, ResourceId, ResourceKind, Task, TaskId, TasksChanged, TodayView, event,
 };
 use tauri::{AppHandle, Emitter, State};
 
 use crate::error::{AppError, AppResult};
+use crate::focus::{self, FocusSession, FocusState};
 use crate::{capture_window, db, launcher, quick_capture};
 
 /// État partagé : une seule connexion SQLite, sérialisée par un mutex.
@@ -29,7 +30,7 @@ impl AppState {
         }
     }
 
-    fn db(&self) -> AppResult<MutexGuard<'_, Connection>> {
+    pub fn db(&self) -> AppResult<MutexGuard<'_, Connection>> {
         self.db.lock().map_err(|_| AppError::LockPoisoned)
     }
 }
@@ -283,6 +284,91 @@ pub fn update_settings(
 #[tauri::command]
 pub async fn pick_vscode_path(app: AppHandle) -> AppResult<Option<String>> {
     Ok(launcher::pick_executable(&app)?.and_then(|path| path.to_str().map(str::to_owned)))
+}
+
+/// Démarre un focus sur la tâche (remplace le focus en cours) et affiche la barre.
+#[tauri::command]
+pub fn start_focus(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    focus_state: State<'_, FocusState>,
+    task_id: TaskId,
+) -> AppResult<FocusSnapshot> {
+    let session = {
+        let conn = state.db()?;
+        let task = db::tasks::get(&conn, task_id)?;
+        let settings = db::settings::get(&conn)?;
+        let done = db::pomodoro::count_for_task(&conn, task_id)?;
+        FocusSession::start(
+            &task,
+            settings.pomodoro_work_minutes,
+            settings.pomodoro_break_minutes,
+            done,
+        )
+    };
+    let snapshot = session.snapshot();
+    *focus_state.lock()? = Some(session);
+    focus::broadcast(&app, Some(snapshot.clone()))?;
+    focus::show_bar(&app)?;
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub fn pause_focus(app: AppHandle, focus_state: State<'_, FocusState>) -> AppResult<()> {
+    update_focus(&app, &focus_state, |session| session.set_paused(true))
+}
+
+#[tauri::command]
+pub fn resume_focus(app: AppHandle, focus_state: State<'_, FocusState>) -> AppResult<()> {
+    update_focus(&app, &focus_state, |session| session.set_paused(false))
+}
+
+#[tauri::command]
+pub fn skip_break(app: AppHandle, focus_state: State<'_, FocusState>) -> AppResult<()> {
+    update_focus(&app, &focus_state, FocusSession::skip_break)
+}
+
+/// Arrête le focus, masque la barre et ramène la fenêtre principale.
+#[tauri::command]
+pub fn stop_focus(app: AppHandle, focus_state: State<'_, FocusState>) -> AppResult<()> {
+    focus_state.lock()?.take();
+    focus::broadcast(&app, None)?;
+    focus::hide_bar(&app)?;
+    focus::restore_main(&app)
+}
+
+#[tauri::command]
+pub fn get_focus_state(focus_state: State<'_, FocusState>) -> AppResult<Option<FocusSnapshot>> {
+    Ok(focus_state.lock()?.as_ref().map(FocusSession::snapshot))
+}
+
+/// Réduit l'application à la barre de focus.
+#[tauri::command]
+pub fn show_focus_bar(app: AppHandle) -> AppResult<()> {
+    focus::show_bar(&app)
+}
+
+/// Quitte la barre pour la fenêtre principale ; le minuteur continue.
+#[tauri::command]
+pub fn expand_focus(app: AppHandle) -> AppResult<()> {
+    focus::hide_bar(&app)?;
+    focus::restore_main(&app)
+}
+
+fn update_focus(
+    app: &AppHandle,
+    focus_state: &FocusState,
+    change: impl FnOnce(&mut FocusSession),
+) -> AppResult<()> {
+    let snapshot = {
+        let mut guard = focus_state.lock()?;
+        let Some(session) = guard.as_mut() else {
+            return Err(AppError::Validation("aucun focus en cours".to_owned()));
+        };
+        change(session);
+        session.snapshot()
+    };
+    focus::broadcast(app, Some(snapshot))
 }
 
 /// « Aujourd'hui » au sens de l'utilisateur : la date locale, pas la date UTC.

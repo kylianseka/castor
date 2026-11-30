@@ -9,7 +9,7 @@ use super::task_item::{
 };
 use super::ui::{
     Badge, Button, ButtonSize, ButtonVariant, Card, CardContent, CardDescription, CardHeader,
-    CardTitle, Checkbox,
+    CardTitle, Checkbox, Icon, icons,
 };
 use crate::api::{self, ApiError};
 
@@ -129,6 +129,17 @@ fn FrogCard(
                         <Badge variant=priority_variant(task.priority)>{task.priority.label()}</Badge>
                     </div>
                 </div>
+                <Button
+                    size=ButtonSize::Sm
+                    on:click=move |_| {
+                        run_reporting(action_error, async move {
+                            api::start_focus(id).await.map(drop)
+                        });
+                    }
+                >
+                    <Icon paths=icons::TIMER />
+                    "Focus"
+                </Button>
                 <Button
                     variant=ButtonVariant::Ghost
                     size=ButtonSize::Sm

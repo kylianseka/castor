@@ -14,6 +14,7 @@ mod cn;
 mod icon;
 mod input;
 mod native_select;
+mod progress;
 mod tabs;
 
 pub use alert_dialog::AlertDialog;
@@ -25,4 +26,5 @@ pub use cn::cn;
 pub use icon::{Icon, icons};
 pub use input::Input;
 pub use native_select::NativeSelect;
+pub use progress::Progress;
 pub use tabs::{TabsList, TabsTrigger};

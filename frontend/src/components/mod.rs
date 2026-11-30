@@ -5,6 +5,7 @@
 
 mod capture_panel;
 mod context_sidebar;
+mod focus_bar;
 mod new_task_form;
 mod resource_panel;
 mod settings_panel;
@@ -15,6 +16,7 @@ pub mod ui;
 
 pub use capture_panel::CapturePanel;
 pub use context_sidebar::ContextSidebar;
+pub use focus_bar::FocusBar;
 pub use settings_panel::SettingsPanel;
 pub use task_item::ExpandedTask;
 pub use task_panel::TaskPanel;

@@ -2,6 +2,7 @@ mod capture_window;
 mod commands;
 mod db;
 mod error;
+mod focus;
 mod launcher;
 mod quick_capture;
 
@@ -21,6 +22,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(capture_window::shortcut_plugin())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .manage(focus::FocusState::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -32,6 +35,7 @@ pub fn run() {
             if let Err(err) = capture_window::register_shortcut(app.handle(), &shortcut) {
                 eprintln!("[capture] {err}");
             }
+            focus::spawn_ticker(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -69,6 +73,14 @@ pub fn run() {
             commands::get_settings,
             commands::update_settings,
             commands::pick_vscode_path,
+            commands::start_focus,
+            commands::pause_focus,
+            commands::resume_focus,
+            commands::skip_break,
+            commands::stop_focus,
+            commands::get_focus_state,
+            commands::show_focus_bar,
+            commands::expand_focus,
         ])
         .run(tauri::generate_context!())
         .expect("échec du démarrage de l'application Tauri");

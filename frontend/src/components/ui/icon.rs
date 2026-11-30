@@ -26,6 +26,18 @@ pub mod icons {
         "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",
         "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2",
     ];
+    pub const PLAY: &[&str] = &["m6 3 14 9-14 9z"];
+    pub const PAUSE: &[&str] = &["M6 4h4v16H6z", "M14 4h4v16h-4z"];
+    pub const SKIP_FORWARD: &[&str] = &["m5 4 10 8-10 8z", "M19 5v14"];
+    pub const CHECK: &[&str] = &["M20 6 9 17l-5-5"];
+    pub const SQUARE: &[&str] = &["M6 6h12v12H6z"];
+    pub const MAXIMIZE: &[&str] = &["M15 3h6v6", "m21 3-7 7", "m3 21 7-7", "M9 21H3v-6"];
+    pub const MINIMIZE: &[&str] = &["m14 10 7-7", "M20 10h-6V4", "m3 21 7-7", "M4 14h6v6"];
+    pub const TIMER: &[&str] = &[
+        "M10 2h4",
+        "m12 14 3-3",
+        "M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    ];
     pub const X: &[&str] = &["M18 6 6 18", "m6 6 12 12"];
 }
 

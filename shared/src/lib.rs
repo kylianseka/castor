@@ -35,6 +35,14 @@ pub mod command {
     pub const GET_SETTINGS: &str = "get_settings";
     pub const UPDATE_SETTINGS: &str = "update_settings";
     pub const PICK_VSCODE_PATH: &str = "pick_vscode_path";
+    pub const START_FOCUS: &str = "start_focus";
+    pub const PAUSE_FOCUS: &str = "pause_focus";
+    pub const RESUME_FOCUS: &str = "resume_focus";
+    pub const SKIP_BREAK: &str = "skip_break";
+    pub const STOP_FOCUS: &str = "stop_focus";
+    pub const GET_FOCUS_STATE: &str = "get_focus_state";
+    pub const SHOW_FOCUS_BAR: &str = "show_focus_bar";
+    pub const EXPAND_FOCUS: &str = "expand_focus";
 }
 
 /// Contexte de repli de la capture rapide : il ne peut être ni renommé ni supprimé.
@@ -125,6 +133,36 @@ impl FolderOpener {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FocusPhase {
+    Work,
+    Break,
+}
+
+impl FocusPhase {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Work => "Effort",
+            Self::Break => "Pause",
+        }
+    }
+}
+
+/// Photographie du focus en cours, diffusée chaque seconde aux fenêtres.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FocusSnapshot {
+    pub task_id: TaskId,
+    pub task_title: String,
+    pub context_id: ContextId,
+    pub phase: FocusPhase,
+    pub remaining_seconds: u32,
+    pub total_seconds: u32,
+    pub is_paused: bool,
+    /// Sessions d'effort terminées sur cette tâche, historique compris.
+    pub completed_sessions: u32,
+}
+
 /// Nom et couleur saisis pour créer ou modifier un contexte.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContextInput {
@@ -136,6 +174,7 @@ pub struct ContextInput {
 pub mod window {
     pub const MAIN: &str = "main";
     pub const CAPTURE: &str = "capture";
+    pub const FOCUS: &str = "focus";
 }
 
 /// Noms des événements émis par le backend.
@@ -145,6 +184,8 @@ pub mod event {
     pub const CONTEXTS_CHANGED: &str = "contexts-changed";
     /// Réglages modifiés : la charge utile est le nouvel `AppSettings`.
     pub const SETTINGS_CHANGED: &str = "settings-changed";
+    /// État du focus chaque seconde : `Option<FocusSnapshot>` (`None` = aucun focus).
+    pub const FOCUS_TICK: &str = "focus-tick";
 }
 
 /// Domaine d'activité (méthode PARA) : École, Salarié, Perso…

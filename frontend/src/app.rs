@@ -3,7 +3,9 @@ use serde::de::DeserializeOwned;
 use shared::{AppSettings, TasksChanged, event};
 
 use crate::api;
-use crate::components::{ContextSidebar, ExpandedTask, SettingsPanel, TaskPanel, TodayPanel};
+use crate::components::{
+    ContextSidebar, ExpandedTask, FocusBar, SettingsPanel, TaskPanel, TodayPanel,
+};
 use crate::screen::Screen;
 use crate::theme;
 
@@ -50,6 +52,8 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="flex h-screen">
             <ContextSidebar contexts screen />
+            <div class="flex min-w-0 flex-1 flex-col">
+            <FocusBar floating=false />
             <main class="flex-1 overflow-y-auto">
                 {move || match screen.get() {
                     Screen::Today => view! { <TodayPanel contexts tasks_version /> }.into_any(),
@@ -59,6 +63,7 @@ pub fn App() -> impl IntoView {
                     Screen::Settings => view! { <SettingsPanel contexts settings /> }.into_any(),
                 }}
             </main>
+            </div>
         </div>
     }
 }

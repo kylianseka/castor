@@ -5,8 +5,8 @@ use std::fmt;
 use leptos::logging;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use shared::{
-    AppSettings, Context, ContextId, ContextInput, LocalResource, NewTask, OpenReport, ResourceId,
-    ResourceKind, Task, TaskId, TodayView, args, command,
+    AppSettings, Context, ContextId, ContextInput, FocusSnapshot, LocalResource, NewTask,
+    OpenReport, ResourceId, ResourceKind, Task, TaskId, TodayView, args, command,
 };
 use wasm_bindgen::prelude::*;
 
@@ -165,6 +165,38 @@ pub async fn get_settings() -> Result<AppSettings, ApiError> {
 
 pub async fn update_settings(settings: AppSettings) -> Result<AppSettings, ApiError> {
     invoke(command::UPDATE_SETTINGS, &args::UpdateSettings { settings }).await
+}
+
+pub async fn start_focus(task_id: TaskId) -> Result<FocusSnapshot, ApiError> {
+    invoke(command::START_FOCUS, &args::ByTaskId { task_id }).await
+}
+
+pub async fn pause_focus() -> Result<(), ApiError> {
+    invoke(command::PAUSE_FOCUS, &NoArgs {}).await
+}
+
+pub async fn resume_focus() -> Result<(), ApiError> {
+    invoke(command::RESUME_FOCUS, &NoArgs {}).await
+}
+
+pub async fn skip_break() -> Result<(), ApiError> {
+    invoke(command::SKIP_BREAK, &NoArgs {}).await
+}
+
+pub async fn stop_focus() -> Result<(), ApiError> {
+    invoke(command::STOP_FOCUS, &NoArgs {}).await
+}
+
+pub async fn get_focus_state() -> Result<Option<FocusSnapshot>, ApiError> {
+    invoke(command::GET_FOCUS_STATE, &NoArgs {}).await
+}
+
+pub async fn show_focus_bar() -> Result<(), ApiError> {
+    invoke(command::SHOW_FOCUS_BAR, &NoArgs {}).await
+}
+
+pub async fn expand_focus() -> Result<(), ApiError> {
+    invoke(command::EXPAND_FOCUS, &NoArgs {}).await
 }
 
 /// `None` si l'utilisateur ferme le sélecteur sans choisir.

@@ -1,4 +1,5 @@
 pub mod contexts;
+pub mod pomodoro;
 pub mod resources;
 pub mod settings;
 pub mod tasks;

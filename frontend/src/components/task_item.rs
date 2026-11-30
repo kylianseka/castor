@@ -105,6 +105,7 @@ fn TaskActions(
         format!("Faire de « {title} » la grenouille du jour")
     };
     let delete_label = format!("Supprimer « {title} »");
+    let focus_label = format!("Démarrer un focus sur « {title} »");
 
     view! {
         {has_resources
@@ -134,6 +135,17 @@ fn TaskActions(
         >
             <Icon paths=icons::PAPERCLIP class=if has_missing { "text-amber-500" } else { "" } />
             <span class="sr-only">{resources_label}</span>
+        </Button>
+        <Button
+            variant=ButtonVariant::Ghost
+            size=ButtonSize::Icon
+            class=HOVER_ACTION
+            on:click=move |_| {
+                run_reporting(action_error, async move { api::start_focus(id).await.map(drop) });
+            }
+        >
+            <Icon paths=icons::TIMER />
+            <span class="sr-only">{focus_label}</span>
         </Button>
         <Button
             variant=ButtonVariant::Ghost
