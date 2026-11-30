@@ -1,5 +1,6 @@
 pub mod contexts;
 pub mod tasks;
+pub mod today;
 
 use std::path::Path;
 
@@ -8,7 +9,10 @@ use rusqlite_migration::{M, Migrations};
 
 use crate::error::AppResult;
 
-const MIGRATIONS_SLICE: &[M<'_>] = &[M::up(include_str!("migrations/001_initial.sql"))];
+const MIGRATIONS_SLICE: &[M<'_>] = &[
+    M::up(include_str!("migrations/001_initial.sql")),
+    M::up(include_str!("migrations/002_frog.sql")),
+];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATIONS_SLICE);
 
 /// Ouvre (ou crée) la base et applique les migrations en attente.

@@ -27,6 +27,9 @@ pub fn run() {
             commands::create_task,
             commands::toggle_task_completed,
             commands::delete_task,
+            commands::get_today,
+            commands::set_frog,
+            commands::clear_frog,
         ])
         .run(tauri::generate_context!())
         .expect("échec du démarrage de l'application Tauri");

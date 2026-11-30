@@ -5,9 +5,9 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use chrono::Utc;
+use chrono::{Local, NaiveDate, Utc};
 use rusqlite::Connection;
-use shared::{Context, ContextId, NewTask, Task, TaskId, TasksChanged, event};
+use shared::{Context, ContextId, NewTask, Task, TaskId, TasksChanged, TodayView, event};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::db;
@@ -62,6 +62,41 @@ pub fn toggle_task_completed(
 pub fn delete_task(app: AppHandle, state: State<'_, AppState>, id: TaskId) -> AppResult<()> {
     let context_id = db::tasks::delete(&*state.db()?, id)?;
     notify_tasks_changed(&app, context_id)
+}
+
+#[tauri::command]
+pub fn get_today(state: State<'_, AppState>) -> AppResult<TodayView> {
+    let today = local_today();
+    let conn = state.db()?;
+    db::today::expire_stale_frog(&conn, today)?;
+    Ok(TodayView {
+        frog: db::today::get_frog(&conn, today)?,
+        tasks: db::today::list_due_today(&conn, today)?,
+    })
+}
+
+#[tauri::command]
+pub fn set_frog(app: AppHandle, state: State<'_, AppState>, id: TaskId) -> AppResult<Task> {
+    let task = {
+        let mut conn = state.db()?;
+        db::today::set_frog(&mut conn, id, local_today())?
+    };
+    notify_tasks_changed(&app, task.context_id)?;
+    Ok(task)
+}
+
+#[tauri::command]
+pub fn clear_frog(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let cleared = db::today::clear_frog(&*state.db()?, local_today())?;
+    match cleared {
+        Some(task) => notify_tasks_changed(&app, task.context_id),
+        None => Ok(()),
+    }
+}
+
+/// « Aujourd'hui » au sens de l'utilisateur : la date locale, pas la date UTC.
+fn local_today() -> NaiveDate {
+    Local::now().date_naive()
 }
 
 /// Prévient toutes les fenêtres (principale, et plus tard la capture rapide)

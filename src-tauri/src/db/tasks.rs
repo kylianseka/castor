@@ -6,8 +6,8 @@ use super::contexts;
 use crate::error::{AppError, AppResult};
 
 const TITLE_MAX_CHARS: usize = 200;
-const DUE_DATE_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
-const TASK_COLUMNS: &str = "id, context_id, project_id, title, priority, is_frog, is_completed, \
+pub(super) const DUE_DATE_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
+pub(super) const TASK_COLUMNS: &str = "id, context_id, project_id, title, priority, is_frog, is_completed, \
                             due_date, estimated_minutes, created_at";
 
 /// Tâches d'un contexte : à faire d'abord, puis par priorité décroissante et échéance.
@@ -97,7 +97,7 @@ fn format_due_date(due_date: NaiveDateTime) -> String {
 }
 
 /// Ligne brute lue en base, convertie ensuite avec validation des valeurs.
-struct TaskRow {
+pub(super) struct TaskRow {
     id: TaskId,
     context_id: ContextId,
     project_id: Option<i64>,
@@ -110,7 +110,7 @@ struct TaskRow {
     created_at: String,
 }
 
-fn read_row(row: &Row<'_>) -> rusqlite::Result<TaskRow> {
+pub(super) fn read_row(row: &Row<'_>) -> rusqlite::Result<TaskRow> {
     Ok(TaskRow {
         id: row.get(0)?,
         context_id: row.get(1)?,
@@ -126,7 +126,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<TaskRow> {
 }
 
 impl TaskRow {
-    fn into_task(self) -> AppResult<Task> {
+    pub(super) fn into_task(self) -> AppResult<Task> {
         let priority = Priority::from_level(self.priority).ok_or_else(|| {
             AppError::CorruptData(format!(
                 "priorité {} invalide pour la tâche {}",

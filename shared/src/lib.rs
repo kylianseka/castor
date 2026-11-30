@@ -17,6 +17,9 @@ pub mod command {
     pub const CREATE_TASK: &str = "create_task";
     pub const TOGGLE_TASK_COMPLETED: &str = "toggle_task_completed";
     pub const DELETE_TASK: &str = "delete_task";
+    pub const GET_TODAY: &str = "get_today";
+    pub const SET_FROG: &str = "set_frog";
+    pub const CLEAR_FROG: &str = "clear_frog";
 }
 
 /// Noms des événements émis par le backend.
@@ -94,6 +97,13 @@ pub struct NewTask {
     pub title: String,
     pub priority: Priority,
     pub due_date: Option<NaiveDateTime>,
+}
+
+/// Contenu de l'écran « Aujourd'hui » : la grenouille, puis les tâches à échéance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TodayView {
+    pub frog: Option<Task>,
+    pub tasks: Vec<Task>,
 }
 
 /// Charge utile de l'événement `tasks-changed`.

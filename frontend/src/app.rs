@@ -1,8 +1,8 @@
 use leptos::{logging, prelude::*, task::spawn_local};
-use shared::ContextId;
 
 use crate::api;
-use crate::components::{ContextSidebar, TaskPanel};
+use crate::components::{ContextSidebar, TaskPanel, TodayPanel};
+use crate::screen::Screen;
 
 #[component]
 pub fn App() -> impl IntoView {
@@ -10,8 +10,8 @@ pub fn App() -> impl IntoView {
     Effect::new(move |_| apply_theme(is_dark.get()));
 
     let contexts = LocalResource::new(api::list_contexts);
-    let selected = RwSignal::new(None::<ContextId>);
-    // Incrémenté à chaque événement `tasks-changed` pour recharger la liste affichée.
+    let screen = RwSignal::new(Screen::Today);
+    // Incrémenté à chaque événement `tasks-changed` pour recharger l'écran affiché.
     let tasks_version = RwSignal::new(0_u32);
 
     spawn_local(async move {
@@ -24,26 +24,15 @@ pub fn App() -> impl IntoView {
         }
     });
 
-    // Sélectionne le premier contexte (Inbox) une fois la liste chargée.
-    Effect::new(move |_| {
-        if selected.get_untracked().is_some() {
-            return;
-        }
-        if let Some(Ok(list)) = contexts.get()
-            && let Some(first) = list.first()
-        {
-            selected.set(Some(first.id));
-        }
-    });
-
     view! {
         <div class="flex h-screen">
-            <ContextSidebar contexts selected is_dark />
+            <ContextSidebar contexts screen is_dark />
             <main class="flex-1 overflow-y-auto">
-                {move || {
-                    selected
-                        .get()
-                        .map(|context_id| view! { <TaskPanel context_id contexts tasks_version /> })
+                {move || match screen.get() {
+                    Screen::Today => view! { <TodayPanel contexts tasks_version /> }.into_any(),
+                    Screen::Context(context_id) => {
+                        view! { <TaskPanel context_id contexts tasks_version /> }.into_any()
+                    }
                 }}
             </main>
         </div>

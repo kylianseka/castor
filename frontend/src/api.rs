@@ -4,7 +4,9 @@ use std::fmt;
 
 use leptos::logging;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use shared::{Context, ContextId, NewTask, Task, TaskId, TasksChanged, args, command, event};
+use shared::{
+    Context, ContextId, NewTask, Task, TaskId, TasksChanged, TodayView, args, command, event,
+};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -87,6 +89,18 @@ pub async fn toggle_task_completed(id: TaskId) -> Result<Task, ApiError> {
 
 pub async fn delete_task(id: TaskId) -> Result<(), ApiError> {
     invoke(command::DELETE_TASK, &args::ById { id }).await
+}
+
+pub async fn get_today() -> Result<TodayView, ApiError> {
+    invoke(command::GET_TODAY, &NoArgs {}).await
+}
+
+pub async fn set_frog(id: TaskId) -> Result<Task, ApiError> {
+    invoke(command::SET_FROG, &args::ById { id }).await
+}
+
+pub async fn clear_frog() -> Result<(), ApiError> {
+    invoke(command::CLEAR_FROG, &NoArgs {}).await
 }
 
 /// Enveloppe des événements Tauri : seule la charge utile nous intéresse.

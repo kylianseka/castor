@@ -1,6 +1,14 @@
+#![allow(
+    clippy::needless_pass_by_value,
+    reason = "les props des composants Leptos sont reçues par valeur, même lorsqu'on ne fait que les lire"
+)]
+
 mod context_sidebar;
+mod task_item;
 mod task_panel;
+mod today_panel;
 pub mod ui;
 
 pub use context_sidebar::ContextSidebar;
 pub use task_panel::TaskPanel;
+pub use today_panel::TodayPanel;

@@ -1,14 +1,15 @@
-use std::future::Future;
-
-use chrono::{NaiveDate, NaiveDateTime};
-use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
+use chrono::NaiveDateTime;
+use leptos::{ev::SubmitEvent, prelude::*};
 use shared::{Context, ContextId, NewTask, Priority, Task};
 
+use super::task_item::{TaskItem, local_now, run_reporting};
 use super::ui::{
-    Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, CardContent, CardDescription,
-    CardHeader, CardTitle, Checkbox, Input, cn,
+    Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, NativeSelect,
 };
 use crate::api::{self, ApiError};
+
+/// Format produit par `<input type="datetime-local">`.
+const DATETIME_LOCAL_FORMAT: &str = "%Y-%m-%dT%H:%M";
 
 /// Liste des tâches d'un contexte, avec ajout, complétion et suppression.
 #[component]
@@ -22,7 +23,6 @@ pub fn TaskPanel(
         api::list_tasks(context_id)
     });
     let action_error = RwSignal::new(None::<String>);
-    let new_title = RwSignal::new(String::new());
 
     let context_name = move || {
         contexts
@@ -30,24 +30,6 @@ pub fn TaskPanel(
             .and_then(Result::ok)
             .and_then(|list| list.into_iter().find(|context| context.id == context_id))
             .map_or_default(|context| context.name)
-    };
-
-    let submit = move || {
-        let title = new_title.get();
-        if title.trim().is_empty() {
-            return;
-        }
-        let input = NewTask {
-            context_id,
-            title,
-            priority: Priority::Low,
-            due_date: None,
-        };
-        run_reporting(action_error, async move {
-            api::create_task(input).await?;
-            new_title.set(String::new());
-            Ok(())
-        });
     };
 
     view! {
@@ -58,20 +40,7 @@ pub fn TaskPanel(
                     <CardDescription>{move || summary(tasks.get())}</CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-4">
-                    <form
-                        class="flex gap-2"
-                        on:submit=move |ev: SubmitEvent| {
-                            ev.prevent_default();
-                            submit();
-                        }
-                    >
-                        <Input
-                            value=new_title
-                            placeholder="Nouvelle tâche…"
-                            aria_label="Titre de la nouvelle tâche"
-                        />
-                        <Button on:click=move |_| submit()>"Ajouter"</Button>
-                    </form>
+                    <NewTaskForm context_id action_error />
                     {move || {
                         action_error
                             .get()
@@ -112,85 +81,97 @@ pub fn TaskPanel(
     }
 }
 
+/// Saisie d'une tâche : titre, priorité et échéance facultative.
 #[component]
-fn TaskItem(
-    task: Task,
-    now: NaiveDateTime,
-    action_error: RwSignal<Option<String>>,
-) -> impl IntoView {
-    let id = task.id;
-    let is_overdue = !task.is_completed && task.due_date.is_some_and(|due| due < now);
-    let title_class = cn(&[
-        "flex-1 truncate text-sm",
-        if task.is_completed {
-            "text-muted-foreground line-through"
-        } else {
-            ""
-        },
-    ]);
-    let aria_label = format!("Marquer « {} » comme terminée", task.title);
-    let delete_label = format!("Supprimer « {} »", task.title);
+fn NewTaskForm(context_id: ContextId, action_error: RwSignal<Option<String>>) -> impl IntoView {
+    let title = RwSignal::new(String::new());
+    let priority = RwSignal::new(priority_value(Priority::Low).to_owned());
+    let due = RwSignal::new(String::new());
+
+    let submit = move || {
+        let raw_title = title.get();
+        if raw_title.trim().is_empty() {
+            return;
+        }
+        let due_date = match parse_due(&due.get()) {
+            Ok(due_date) => due_date,
+            Err(message) => {
+                action_error.set(Some(message));
+                return;
+            }
+        };
+        let input = NewTask {
+            context_id,
+            title: raw_title,
+            priority: parse_priority(&priority.get()),
+            due_date,
+        };
+        run_reporting(action_error, async move {
+            api::create_task(input).await?;
+            title.set(String::new());
+            due.set(String::new());
+            Ok(())
+        });
+    };
 
     view! {
-        <li class="group hover:bg-accent/50 flex items-center gap-3 rounded-md px-2 py-2">
-            <Checkbox
-                checked=task.is_completed
-                aria_label=aria_label
-                on:click=move |_| {
-                    run_reporting(action_error, async move {
-                        api::toggle_task_completed(id).await.map(drop)
-                    });
-                }
+        <form
+            class="flex flex-wrap gap-2"
+            on:submit=move |ev: SubmitEvent| {
+                ev.prevent_default();
+                submit();
+            }
+        >
+            <Input
+                value=title
+                placeholder="Nouvelle tâche…"
+                aria_label="Titre de la nouvelle tâche"
+                class="min-w-48 flex-1"
             />
-            <span class=title_class>{task.title}</span>
-            {task
-                .due_date
-                .map(|due| {
-                    view! {
-                        <span class="text-muted-foreground text-xs tabular-nums">
-                            {format_due_date(due, now.date())}
-                        </span>
-                    }
-                })}
-            {is_overdue.then(|| view! { <Badge variant=BadgeVariant::Destructive>"En retard"</Badge> })}
-            <Badge variant=priority_variant(task.priority)>{task.priority.label()}</Badge>
-            <Button
-                variant=ButtonVariant::Ghost
-                size=ButtonSize::Icon
-                class="size-8 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                on:click=move |_| run_reporting(action_error, api::delete_task(id))
-            >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M3 6h18" />
-                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                </svg>
-                <span class="sr-only">{delete_label}</span>
-            </Button>
-        </li>
+            <NativeSelect value=priority aria_label="Priorité">
+                {[Priority::Low, Priority::Medium, Priority::High]
+                    .into_iter()
+                    .map(|level| {
+                        view! { <option value=priority_value(level)>{level.label()}</option> }
+                    })
+                    .collect_view()}
+            </NativeSelect>
+            <Input
+                value=due
+                input_type="datetime-local"
+                aria_label="Échéance"
+                class="w-auto"
+            />
+            <Button on:click=move |_| submit()>"Ajouter"</Button>
+        </form>
     }
 }
 
-/// Lance une action asynchrone et affiche son erreur éventuelle au lieu de l'ignorer.
-fn run_reporting(
-    action_error: RwSignal<Option<String>>,
-    action: impl Future<Output = Result<(), ApiError>> + 'static,
-) {
-    spawn_local(async move {
-        match action.await {
-            Ok(()) => action_error.set(None),
-            Err(err) => action_error.set(Some(err.to_string())),
-        }
-    });
+const fn priority_value(priority: Priority) -> &'static str {
+    match priority {
+        Priority::Low => "low",
+        Priority::Medium => "medium",
+        Priority::High => "high",
+    }
+}
+
+/// Les valeurs viennent des `<option>` générées par `priority_value` : tout autre
+/// texte est impossible en pratique et retombe sur la priorité par défaut.
+fn parse_priority(value: &str) -> Priority {
+    match value {
+        "medium" => Priority::Medium,
+        "high" => Priority::High,
+        _ => Priority::Low,
+    }
+}
+
+fn parse_due(raw: &str) -> Result<Option<NaiveDateTime>, String> {
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    NaiveDateTime::parse_from_str(raw, DATETIME_LOCAL_FORMAT)
+        .map(Some)
+        .map_err(|err| format!("échéance « {raw} » invalide : {err}"))
 }
 
 fn summary(tasks: Option<Result<Vec<Task>, ApiError>>) -> String {
@@ -202,61 +183,24 @@ fn summary(tasks: Option<Result<Vec<Task>, ApiError>>) -> String {
     format!("{open} à faire · {done} terminée(s)")
 }
 
-const fn priority_variant(priority: Priority) -> BadgeVariant {
-    match priority {
-        Priority::High => BadgeVariant::Default,
-        Priority::Medium => BadgeVariant::Secondary,
-        Priority::Low => BadgeVariant::Outline,
-    }
-}
-
-fn format_due_date(due: NaiveDateTime, today: NaiveDate) -> String {
-    if due.date() == today {
-        due.format("Aujourd'hui %H:%M").to_string()
-    } else {
-        due.format("%d/%m %H:%M").to_string()
-    }
-}
-
-/// Heure locale du navigateur : chrono n'a pas d'horloge en WebAssembly sans feature dédiée.
-fn local_now() -> NaiveDateTime {
-    let date = js_sys::Date::new_0();
-    let parts = (
-        date.get_full_year(),
-        date.get_month() + 1,
-        date.get_date(),
-        date.get_hours(),
-        date.get_minutes(),
-        date.get_seconds(),
-    );
-    #[allow(
-        clippy::cast_possible_wrap,
-        reason = "l'année JavaScript tient largement dans un i32"
-    )]
-    let year = parts.0 as i32;
-    NaiveDate::from_ymd_opt(year, parts.1, parts.2)
-        .and_then(|day| day.and_hms_opt(parts.3, parts.4, parts.5))
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn at(raw: &str) -> NaiveDateTime {
-        NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M:%S").expect("date valide")
+    #[test]
+    fn priority_values_round_trip() {
+        for level in [Priority::Low, Priority::Medium, Priority::High] {
+            assert_eq!(parse_priority(priority_value(level)), level);
+        }
     }
 
     #[test]
-    fn due_date_today_is_labelled() {
-        let today = at("2026-12-04T09:00:00").date();
+    fn due_date_parses_datetime_local_and_accepts_empty() {
+        assert_eq!(parse_due(""), Ok(None));
         assert_eq!(
-            format_due_date(at("2026-12-04T14:00:00"), today),
-            "Aujourd'hui 14:00"
+            parse_due("2026-12-04T14:00"),
+            Ok(NaiveDateTime::parse_from_str("2026-12-04T14:00:00", "%Y-%m-%dT%H:%M:%S").ok())
         );
-        assert_eq!(
-            format_due_date(at("2026-12-05T08:30:00"), today),
-            "05/12 08:30"
-        );
+        assert!(parse_due("vendredi").is_err());
     }
 }
