@@ -2,6 +2,7 @@ use chrono::NaiveDateTime;
 use leptos::prelude::*;
 use shared::{Context, ContextId, Task, TodayView};
 
+use super::new_task_form::NewTaskForm;
 use super::task_item::{
     ContextLabel, FrogIcon, TaskItem, format_due_date, format_long_date, local_now,
     priority_variant, run_reporting,
@@ -38,6 +39,7 @@ pub fn TodayPanel(
                     {format_long_date(local_now().date())}
                 </p>
             </header>
+            <NewTaskForm contexts action_error due_today=true />
             {move || {
                 action_error
                     .get()

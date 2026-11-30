@@ -1,15 +1,10 @@
-use chrono::NaiveDateTime;
-use leptos::{ev::SubmitEvent, prelude::*};
-use shared::{Context, ContextId, NewTask, Priority, Task};
+use leptos::prelude::*;
+use shared::{Context, ContextId, Task};
 
-use super::task_item::{TaskItem, local_now, run_reporting};
-use super::ui::{
-    Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, NativeSelect,
-};
+use super::new_task_form::NewTaskForm;
+use super::task_item::{TaskItem, local_now};
+use super::ui::{Card, CardContent, CardDescription, CardHeader, CardTitle};
 use crate::api::{self, ApiError};
-
-/// Format produit par `<input type="datetime-local">`.
-const DATETIME_LOCAL_FORMAT: &str = "%Y-%m-%dT%H:%M";
 
 /// Liste des tâches d'un contexte, avec ajout, complétion et suppression.
 #[component]
@@ -40,7 +35,7 @@ pub fn TaskPanel(
                     <CardDescription>{move || summary(tasks.get())}</CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-4">
-                    <NewTaskForm context_id action_error />
+                    <NewTaskForm contexts action_error default_context=Some(context_id) />
                     {move || {
                         action_error
                             .get()
@@ -81,99 +76,6 @@ pub fn TaskPanel(
     }
 }
 
-/// Saisie d'une tâche : titre, priorité et échéance facultative.
-#[component]
-fn NewTaskForm(context_id: ContextId, action_error: RwSignal<Option<String>>) -> impl IntoView {
-    let title = RwSignal::new(String::new());
-    let priority = RwSignal::new(priority_value(Priority::Low).to_owned());
-    let due = RwSignal::new(String::new());
-
-    let submit = move || {
-        let raw_title = title.get();
-        if raw_title.trim().is_empty() {
-            return;
-        }
-        let due_date = match parse_due(&due.get()) {
-            Ok(due_date) => due_date,
-            Err(message) => {
-                action_error.set(Some(message));
-                return;
-            }
-        };
-        let input = NewTask {
-            context_id,
-            title: raw_title,
-            priority: parse_priority(&priority.get()),
-            due_date,
-        };
-        run_reporting(action_error, async move {
-            api::create_task(input).await?;
-            title.set(String::new());
-            due.set(String::new());
-            Ok(())
-        });
-    };
-
-    view! {
-        <form
-            class="flex flex-wrap gap-2"
-            on:submit=move |ev: SubmitEvent| {
-                ev.prevent_default();
-                submit();
-            }
-        >
-            <Input
-                value=title
-                placeholder="Nouvelle tâche…"
-                aria_label="Titre de la nouvelle tâche"
-                class="min-w-48 flex-1"
-            />
-            <NativeSelect value=priority aria_label="Priorité">
-                {[Priority::Low, Priority::Medium, Priority::High]
-                    .into_iter()
-                    .map(|level| {
-                        view! { <option value=priority_value(level)>{level.label()}</option> }
-                    })
-                    .collect_view()}
-            </NativeSelect>
-            <Input
-                value=due
-                input_type="datetime-local"
-                aria_label="Échéance"
-                class="w-auto"
-            />
-            <Button on:click=move |_| submit()>"Ajouter"</Button>
-        </form>
-    }
-}
-
-const fn priority_value(priority: Priority) -> &'static str {
-    match priority {
-        Priority::Low => "low",
-        Priority::Medium => "medium",
-        Priority::High => "high",
-    }
-}
-
-/// Les valeurs viennent des `<option>` générées par `priority_value` : tout autre
-/// texte est impossible en pratique et retombe sur la priorité par défaut.
-fn parse_priority(value: &str) -> Priority {
-    match value {
-        "medium" => Priority::Medium,
-        "high" => Priority::High,
-        _ => Priority::Low,
-    }
-}
-
-fn parse_due(raw: &str) -> Result<Option<NaiveDateTime>, String> {
-    if raw.is_empty() {
-        return Ok(None);
-    }
-    NaiveDateTime::parse_from_str(raw, DATETIME_LOCAL_FORMAT)
-        .map(Some)
-        .map_err(|err| format!("échéance « {raw} » invalide : {err}"))
-}
-
 fn summary(tasks: Option<Result<Vec<Task>, ApiError>>) -> String {
     let Some(Ok(list)) = tasks else {
         return String::new();
@@ -181,26 +83,4 @@ fn summary(tasks: Option<Result<Vec<Task>, ApiError>>) -> String {
     let done = list.iter().filter(|task| task.is_completed).count();
     let open = list.len() - done;
     format!("{open} à faire · {done} terminée(s)")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn priority_values_round_trip() {
-        for level in [Priority::Low, Priority::Medium, Priority::High] {
-            assert_eq!(parse_priority(priority_value(level)), level);
-        }
-    }
-
-    #[test]
-    fn due_date_parses_datetime_local_and_accepts_empty() {
-        assert_eq!(parse_due(""), Ok(None));
-        assert_eq!(
-            parse_due("2026-12-04T14:00"),
-            Ok(NaiveDateTime::parse_from_str("2026-12-04T14:00:00", "%Y-%m-%dT%H:%M:%S").ok())
-        );
-        assert!(parse_due("vendredi").is_err());
-    }
 }

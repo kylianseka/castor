@@ -5,6 +5,7 @@
 
 mod capture_panel;
 mod context_sidebar;
+mod new_task_form;
 mod resource_panel;
 mod task_item;
 mod task_panel;
