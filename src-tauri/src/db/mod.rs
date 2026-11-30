@@ -1,4 +1,5 @@
 pub mod contexts;
+pub mod resources;
 pub mod tasks;
 pub mod today;
 

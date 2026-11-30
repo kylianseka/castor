@@ -2,7 +2,7 @@ use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use shared::{ContextId, NewTask, Priority, Task, TaskId};
 
-use super::contexts;
+use super::{contexts, resources};
 use crate::error::{AppError, AppResult};
 
 const TITLE_MAX_CHARS: usize = 200;
@@ -20,18 +20,35 @@ pub fn list_by_context(conn: &Connection, context_id: ContextId) -> AppResult<Ve
     let rows = statement
         .query_map(params![context_id], read_row)?
         .collect::<Result<Vec<_>, _>>()?;
-    rows.into_iter().map(TaskRow::into_task).collect()
+    load(conn, rows)
 }
 
 pub fn get(conn: &Connection, id: TaskId) -> AppResult<Task> {
     let sql = format!("SELECT {TASK_COLUMNS} FROM tasks WHERE id = ?1");
-    conn.query_row(&sql, params![id], read_row)
+    let row = conn
+        .query_row(&sql, params![id], read_row)
         .optional()?
         .ok_or(AppError::NotFound {
             entity: "tâche",
             id,
-        })?
-        .into_task()
+        })?;
+    load_one(conn, row)
+}
+
+/// Convertit les lignes lues en tâches et leur rattache leurs ressources locales.
+pub(super) fn load(conn: &Connection, rows: Vec<TaskRow>) -> AppResult<Vec<Task>> {
+    let mut tasks = rows
+        .into_iter()
+        .map(TaskRow::into_task)
+        .collect::<AppResult<Vec<_>>>()?;
+    resources::attach_to(conn, &mut tasks)?;
+    Ok(tasks)
+}
+
+pub(super) fn load_one(conn: &Connection, row: TaskRow) -> AppResult<Task> {
+    let mut task = row.into_task()?;
+    resources::attach_to(conn, std::slice::from_mut(&mut task))?;
+    Ok(task)
 }
 
 pub fn create(conn: &Connection, input: &NewTask, now: DateTime<Utc>) -> AppResult<Task> {
@@ -160,6 +177,7 @@ impl TaskRow {
             due_date,
             estimated_minutes: self.estimated_minutes,
             created_at,
+            resources: Vec::new(),
         })
     }
 }

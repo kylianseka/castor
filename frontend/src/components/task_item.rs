@@ -2,14 +2,22 @@ use std::future::Future;
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use leptos::{prelude::*, task::spawn_local};
-use shared::{Context, Priority, Task};
+use shared::{Context, Priority, Task, TaskId};
 
-use super::ui::{Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Checkbox, cn};
+use super::resource_panel::ResourcePanel;
+use super::ui::{
+    Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Checkbox, Icon, cn, icons,
+};
 use crate::api::{self, ApiError};
 
 const HOVER_ACTION: &str = "size-8 opacity-0 group-hover:opacity-100 focus-visible:opacity-100";
 
-/// Ligne de tâche : complétion, échéance, priorité, grenouille et suppression.
+/// Tâche dont le panneau des ressources est déplié. Partagé par contexte Leptos pour
+/// survivre au rechargement de la liste après chaque modification.
+#[derive(Debug, Clone, Copy)]
+pub struct ExpandedTask(pub RwSignal<Option<TaskId>>);
+
+/// Ligne de tâche : complétion, échéance, priorité et actions.
 /// `context` est affiché quand la liste mélange plusieurs contextes (écran Aujourd'hui).
 #[component]
 pub fn TaskItem(
@@ -19,8 +27,10 @@ pub fn TaskItem(
     #[prop(default = None)] context: Option<Context>,
 ) -> impl IntoView {
     let id = task.id;
-    let is_frog = task.is_frog;
     let is_overdue = !task.is_completed && task.due_date.is_some_and(|due| due < now);
+    let expanded = use_context::<ExpandedTask>()
+        .unwrap_or_else(|| ExpandedTask(RwSignal::new(None)))
+        .0;
     let title_class = cn(&[
         "flex-1 truncate text-sm",
         if task.is_completed {
@@ -30,76 +40,139 @@ pub fn TaskItem(
         },
     ]);
     let complete_label = format!("Marquer « {} » comme terminée", task.title);
-    let frog_label = if is_frog {
-        format!("Retirer « {} » de la grenouille du jour", task.title)
-    } else {
-        format!("Faire de « {} » la grenouille du jour", task.title)
+    let actions = TaskActionsProps {
+        id,
+        title: task.title.clone(),
+        is_frog: task.is_frog,
+        has_resources: !task.resources.is_empty(),
+        has_missing: task.resources.iter().any(|resource| !resource.exists),
+        expanded,
+        action_error,
     };
-    let delete_label = format!("Supprimer « {} »", task.title);
+    let resources = task.resources;
 
     view! {
-        <li class="group hover:bg-accent/50 flex items-center gap-3 rounded-md px-2 py-2">
-            <Checkbox
-                checked=task.is_completed
-                aria_label=complete_label
-                on:click=move |_| {
-                    run_reporting(action_error, async move {
-                        api::toggle_task_completed(id).await.map(drop)
-                    });
-                }
-            />
-            <span class=title_class>{task.title}</span>
-            {context.map(|context| view! { <ContextLabel context /> })}
-            {task
-                .due_date
-                .map(|due| {
-                    view! {
-                        <span class="text-muted-foreground text-xs tabular-nums">
-                            {format_due_date(due, now.date())}
-                        </span>
+        <li class="group hover:bg-accent/50 rounded-md">
+            <div class="flex items-center gap-3 px-2 py-2">
+                <Checkbox
+                    checked=task.is_completed
+                    aria_label=complete_label
+                    on:click=move |_| {
+                        run_reporting(action_error, async move {
+                            api::toggle_task_completed(id).await.map(drop)
+                        });
                     }
-                })}
-            {is_overdue.then(|| view! { <Badge variant=BadgeVariant::Destructive>"En retard"</Badge> })}
-            <Badge variant=priority_variant(task.priority)>{task.priority.label()}</Badge>
-            <Button
-                variant=ButtonVariant::Ghost
-                size=ButtonSize::Icon
-                class=cn(&[HOVER_ACTION, if is_frog { "opacity-100" } else { "" }])
-                on:click=move |_| {
-                    if is_frog {
-                        run_reporting(action_error, api::clear_frog());
-                    } else {
-                        run_reporting(action_error, async move { api::set_frog(id).await.map(drop) });
-                    }
-                }
-            >
-                <FrogIcon filled=is_frog />
-                <span class="sr-only">{frog_label}</span>
-            </Button>
-            <Button
-                variant=ButtonVariant::Ghost
-                size=ButtonSize::Icon
-                class=HOVER_ACTION
-                on:click=move |_| run_reporting(action_error, api::delete_task(id))
-            >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M3 6h18" />
-                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                </svg>
-                <span class="sr-only">{delete_label}</span>
-            </Button>
+                />
+                <span class=title_class>{task.title}</span>
+                {context.map(|context| view! { <ContextLabel context /> })}
+                {task
+                    .due_date
+                    .map(|due| {
+                        view! {
+                            <span class="text-muted-foreground text-xs tabular-nums">
+                                {format_due_date(due, now.date())}
+                            </span>
+                        }
+                    })}
+                {is_overdue
+                    .then(|| view! { <Badge variant=BadgeVariant::Destructive>"En retard"</Badge> })}
+                <Badge variant=priority_variant(task.priority)>{task.priority.label()}</Badge>
+                {TaskActions(actions)}
+            </div>
+            <Show when=move || expanded.get() == Some(id)>
+                <ResourcePanel task_id=id resources=resources.clone() action_error />
+            </Show>
         </li>
     }
+}
+
+/// Boutons d'une tâche : espace de travail, ressources liées, grenouille, suppression.
+#[component]
+fn TaskActions(
+    id: TaskId,
+    title: String,
+    is_frog: bool,
+    has_resources: bool,
+    has_missing: bool,
+    expanded: RwSignal<Option<TaskId>>,
+    action_error: RwSignal<Option<String>>,
+) -> impl IntoView {
+    let workspace_label = format!("Ouvrir l'espace de travail de « {title} »");
+    let resources_label = format!("Dossiers et fichiers liés à « {title} »");
+    let frog_label = if is_frog {
+        format!("Retirer « {title} » de la grenouille du jour")
+    } else {
+        format!("Faire de « {title} » la grenouille du jour")
+    };
+    let delete_label = format!("Supprimer « {title} »");
+
+    view! {
+        {has_resources
+            .then(|| {
+                view! {
+                    <Button
+                        variant=ButtonVariant::Ghost
+                        size=ButtonSize::Icon
+                        class="size-8"
+                        on:click=move |_| run_reporting(action_error, open_workspace(id))
+                    >
+                        <Icon paths=icons::FOLDER_OPEN />
+                        <span class="sr-only">{workspace_label}</span>
+                    </Button>
+                }
+            })}
+        <Button
+            variant=ButtonVariant::Ghost
+            size=ButtonSize::Icon
+            class=cn(&[HOVER_ACTION, if has_resources { "opacity-100" } else { "" }])
+            attr:aria-expanded=move || (expanded.get() == Some(id)).to_string()
+            on:click=move |_| {
+                expanded.update(|current| {
+                    *current = if *current == Some(id) { None } else { Some(id) };
+                });
+            }
+        >
+            <Icon paths=icons::PAPERCLIP class=if has_missing { "text-amber-500" } else { "" } />
+            <span class="sr-only">{resources_label}</span>
+        </Button>
+        <Button
+            variant=ButtonVariant::Ghost
+            size=ButtonSize::Icon
+            class=cn(&[HOVER_ACTION, if is_frog { "opacity-100" } else { "" }])
+            on:click=move |_| {
+                if is_frog {
+                    run_reporting(action_error, api::clear_frog());
+                } else {
+                    run_reporting(action_error, async move { api::set_frog(id).await.map(drop) });
+                }
+            }
+        >
+            <FrogIcon filled=is_frog />
+            <span class="sr-only">{frog_label}</span>
+        </Button>
+        <Button
+            variant=ButtonVariant::Ghost
+            size=ButtonSize::Icon
+            class=HOVER_ACTION
+            on:click=move |_| run_reporting(action_error, api::delete_task(id))
+        >
+            <Icon paths=icons::TRASH />
+            <span class="sr-only">{delete_label}</span>
+        </Button>
+    }
+}
+
+/// Ouvre l'espace de travail ; les chemins disparus sont signalés sans bloquer les autres.
+async fn open_workspace(task_id: TaskId) -> Result<(), ApiError> {
+    let report = api::open_task_workspace(task_id).await?;
+    if report.missing.is_empty() {
+        return Ok(());
+    }
+    Err(ApiError::Backend(format!(
+        "{} élément(s) ouvert(s) ; introuvable(s), à repointer via le trombone : {}",
+        report.opened,
+        report.missing.join(", ")
+    )))
 }
 
 /// Pastille de couleur et nom du contexte.

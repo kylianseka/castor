@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, params};
 use shared::{Task, TaskId};
 
-use super::tasks::{self, TASK_COLUMNS, TaskRow, read_row};
+use super::tasks::{self, TASK_COLUMNS, read_row};
 use crate::error::{AppError, AppResult};
 
 const DAY_FORMAT: &str = "%Y-%m-%d";
@@ -23,7 +23,7 @@ pub fn get_frog(conn: &Connection, today: NaiveDate) -> AppResult<Option<Task>> 
     let sql = format!("SELECT {TASK_COLUMNS} FROM tasks WHERE is_frog = 1 AND frog_date = ?1");
     conn.query_row(&sql, params![format_day(today)], read_row)
         .optional()?
-        .map(TaskRow::into_task)
+        .map(|row| tasks::load_one(conn, row))
         .transpose()
 }
 
@@ -77,7 +77,7 @@ pub fn list_due_today(conn: &Connection, today: NaiveDate) -> AppResult<Vec<Task
     let rows = statement
         .query_map(params![start_of(today), start_of(tomorrow)], read_row)?
         .collect::<Result<Vec<_>, _>>()?;
-    rows.into_iter().map(TaskRow::into_task).collect()
+    tasks::load(conn, rows)
 }
 
 fn format_day(day: NaiveDate) -> String {

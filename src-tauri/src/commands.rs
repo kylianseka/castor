@@ -7,11 +7,14 @@ use std::sync::{Mutex, MutexGuard};
 
 use chrono::{Local, NaiveDate, Utc};
 use rusqlite::Connection;
-use shared::{Context, ContextId, NewTask, Task, TaskId, TasksChanged, TodayView, event};
+use shared::{
+    Context, ContextId, LocalResource, NewTask, OpenReport, ResourceId, ResourceKind, Task, TaskId,
+    TasksChanged, TodayView, event,
+};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::error::{AppError, AppResult};
-use crate::{capture_window, db, quick_capture};
+use crate::{capture_window, db, launcher, quick_capture};
 
 /// État partagé : une seule connexion SQLite, sérialisée par un mutex.
 pub struct AppState {
@@ -112,6 +115,84 @@ pub fn capture_task(app: AppHandle, state: State<'_, AppState>, input: String) -
 #[tauri::command]
 pub fn hide_capture_window(app: AppHandle) -> AppResult<()> {
     capture_window::hide(&app)
+}
+
+/// Lie un dossier ou un fichier choisi dans le sélecteur natif ; `None` si annulé.
+/// `async` car le sélecteur est bloquant et ne doit pas geler le thread principal.
+#[tauri::command]
+pub async fn link_resource(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task_id: TaskId,
+    kind: ResourceKind,
+) -> AppResult<Option<LocalResource>> {
+    let Some(path) = launcher::pick(&app, kind)? else {
+        return Ok(None);
+    };
+    let (resource, context_id) = {
+        let conn = state.db()?;
+        let resource = db::resources::create(&conn, task_id, kind, &path)?;
+        (resource, db::tasks::get(&conn, task_id)?.context_id)
+    };
+    notify_tasks_changed(&app, context_id)?;
+    Ok(Some(resource))
+}
+
+/// Repointe un lien cassé : le sélecteur s'ouvre sur le même type de ressource.
+#[tauri::command]
+pub async fn relink_resource(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: ResourceId,
+) -> AppResult<Option<LocalResource>> {
+    let kind = db::resources::get(&*state.db()?, id)?.kind;
+    let Some(path) = launcher::pick(&app, kind)? else {
+        return Ok(None);
+    };
+    let (resource, context_id) = {
+        let conn = state.db()?;
+        let resource = db::resources::update_path(&conn, id, &path)?;
+        let context_id = db::tasks::get(&conn, resource.task_id)?.context_id;
+        (resource, context_id)
+    };
+    notify_tasks_changed(&app, context_id)?;
+    Ok(Some(resource))
+}
+
+#[tauri::command]
+pub fn unlink_resource(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: ResourceId,
+) -> AppResult<()> {
+    let context_id = {
+        let conn = state.db()?;
+        let task_id = db::resources::delete(&conn, id)?;
+        db::tasks::get(&conn, task_id)?.context_id
+    };
+    notify_tasks_changed(&app, context_id)
+}
+
+#[tauri::command]
+pub fn open_resource(app: AppHandle, state: State<'_, AppState>, id: ResourceId) -> AppResult<()> {
+    let resource = db::resources::get(&*state.db()?, id)?;
+    launcher::open(&app, &resource)
+}
+
+/// Ouvre d'un coup toutes les ressources de la tâche (son « espace de travail »).
+#[tauri::command]
+pub fn open_task_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task_id: TaskId,
+) -> AppResult<OpenReport> {
+    let resources = db::resources::list_for_task(&*state.db()?, task_id)?;
+    if resources.is_empty() {
+        return Err(AppError::Validation(
+            "aucun dossier ni fichier n'est lié à cette tâche".to_owned(),
+        ));
+    }
+    launcher::open_all(&app, &resources)
 }
 
 /// « Aujourd'hui » au sens de l'utilisateur : la date locale, pas la date UTC.

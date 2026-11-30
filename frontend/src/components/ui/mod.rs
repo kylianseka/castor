@@ -10,6 +10,7 @@ mod button;
 mod card;
 mod checkbox;
 mod cn;
+mod icon;
 mod input;
 mod native_select;
 
@@ -18,5 +19,6 @@ pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::{Card, CardContent, CardDescription, CardHeader, CardTitle};
 pub use checkbox::Checkbox;
 pub use cn::cn;
+pub use icon::{Icon, icons};
 pub use input::Input;
 pub use native_select::NativeSelect;

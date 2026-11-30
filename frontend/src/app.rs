@@ -1,7 +1,7 @@
 use leptos::{logging, prelude::*, task::spawn_local};
 
 use crate::api;
-use crate::components::{ContextSidebar, TaskPanel, TodayPanel};
+use crate::components::{ContextSidebar, ExpandedTask, TaskPanel, TodayPanel};
 use crate::screen::Screen;
 
 #[component]
@@ -11,6 +11,7 @@ pub fn App() -> impl IntoView {
 
     let contexts = LocalResource::new(api::list_contexts);
     let screen = RwSignal::new(Screen::Today);
+    provide_context(ExpandedTask(RwSignal::new(None)));
     // Incrémenté à chaque événement `tasks-changed` pour recharger l'écran affiché.
     let tasks_version = RwSignal::new(0_u32);
 

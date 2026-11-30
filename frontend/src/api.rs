@@ -5,7 +5,8 @@ use std::fmt;
 use leptos::logging;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use shared::{
-    Context, ContextId, NewTask, Task, TaskId, TasksChanged, TodayView, args, command, event,
+    Context, ContextId, LocalResource, NewTask, OpenReport, ResourceId, ResourceKind, Task, TaskId,
+    TasksChanged, TodayView, args, command, event,
 };
 use wasm_bindgen::prelude::*;
 
@@ -112,6 +113,34 @@ pub async fn capture_task(input: String) -> Result<Task, ApiError> {
 
 pub async fn hide_capture_window() -> Result<(), ApiError> {
     invoke(command::HIDE_CAPTURE_WINDOW, &NoArgs {}).await
+}
+
+/// `None` si l'utilisateur ferme le sélecteur sans choisir.
+pub async fn link_resource(
+    task_id: TaskId,
+    kind: ResourceKind,
+) -> Result<Option<LocalResource>, ApiError> {
+    invoke(
+        command::LINK_RESOURCE,
+        &args::LinkResource { task_id, kind },
+    )
+    .await
+}
+
+pub async fn relink_resource(id: ResourceId) -> Result<Option<LocalResource>, ApiError> {
+    invoke(command::RELINK_RESOURCE, &args::ByResourceId { id }).await
+}
+
+pub async fn unlink_resource(id: ResourceId) -> Result<(), ApiError> {
+    invoke(command::UNLINK_RESOURCE, &args::ByResourceId { id }).await
+}
+
+pub async fn open_resource(id: ResourceId) -> Result<(), ApiError> {
+    invoke(command::OPEN_RESOURCE, &args::ByResourceId { id }).await
+}
+
+pub async fn open_task_workspace(task_id: TaskId) -> Result<OpenReport, ApiError> {
+    invoke(command::OPEN_TASK_WORKSPACE, &args::ByTaskId { task_id }).await
 }
 
 /// Libellé de la fenêtre Tauri qui héberge cette page (`None` hors de Tauri).

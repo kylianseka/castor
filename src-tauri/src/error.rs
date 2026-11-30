@@ -19,6 +19,10 @@ pub enum AppError {
     Event(String),
     #[error("opération sur la fenêtre impossible : {0}")]
     Window(String),
+    #[error("chemin introuvable : {0} (déplacé ou renommé ?)")]
+    ResourceMissing(String),
+    #[error("ouverture impossible : {0}")]
+    Launch(String),
 }
 
 impl Serialize for AppError {

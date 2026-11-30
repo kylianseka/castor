@@ -2,6 +2,7 @@ mod capture_window;
 mod commands;
 mod db;
 mod error;
+mod launcher;
 mod quick_capture;
 
 use shared::window;
@@ -19,6 +20,7 @@ const DATABASE_FILE: &str = "taskflow.db";
 pub fn run() {
     tauri::Builder::default()
         .plugin(capture_window::shortcut_plugin())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -50,6 +52,11 @@ pub fn run() {
             commands::clear_frog,
             commands::capture_task,
             commands::hide_capture_window,
+            commands::link_resource,
+            commands::relink_resource,
+            commands::unlink_resource,
+            commands::open_resource,
+            commands::open_task_workspace,
         ])
         .run(tauri::generate_context!())
         .expect("échec du démarrage de l'application Tauri");

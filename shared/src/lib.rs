@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub type ContextId = i64;
 pub type ProjectId = i64;
 pub type TaskId = i64;
+pub type ResourceId = i64;
 
 /// Noms des commandes Tauri, partagés pour éviter les fautes de frappe côté frontend.
 pub mod command {
@@ -22,6 +23,11 @@ pub mod command {
     pub const CLEAR_FROG: &str = "clear_frog";
     pub const CAPTURE_TASK: &str = "capture_task";
     pub const HIDE_CAPTURE_WINDOW: &str = "hide_capture_window";
+    pub const LINK_RESOURCE: &str = "link_resource";
+    pub const RELINK_RESOURCE: &str = "relink_resource";
+    pub const UNLINK_RESOURCE: &str = "unlink_resource";
+    pub const OPEN_RESOURCE: &str = "open_resource";
+    pub const OPEN_TASK_WORKSPACE: &str = "open_task_workspace";
 }
 
 /// Libellés des fenêtres déclarées dans `tauri.conf.json`.
@@ -96,6 +102,67 @@ pub struct Task {
     pub due_date: Option<NaiveDateTime>,
     pub estimated_minutes: Option<u32>,
     pub created_at: DateTime<Utc>,
+    /// Dossiers et fichiers locaux liés : l'« espace de travail » de la tâche.
+    pub resources: Vec<LocalResource>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResourceKind {
+    Folder,
+    File,
+}
+
+impl ResourceKind {
+    /// Valeur stockée dans la colonne `resource_type`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Folder => "folder",
+            Self::File => "file",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "folder" => Some(Self::Folder),
+            "file" => Some(Self::File),
+            _ => None,
+        }
+    }
+}
+
+/// Ressource locale liée à une tâche, sans déplacer l'original sur le disque.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalResource {
+    pub id: ResourceId,
+    pub task_id: TaskId,
+    pub kind: ResourceKind,
+    /// Chemin absolu Windows, par exemple `D:\M2_Data\TP_Spark`.
+    pub path: String,
+    pub label: Option<String>,
+    /// Faux si le chemin a été déplacé ou renommé depuis la liaison.
+    pub exists: bool,
+}
+
+impl LocalResource {
+    /// Libellé personnalisé, sinon dernier segment du chemin.
+    pub fn display_name(&self) -> &str {
+        self.label.as_deref().unwrap_or_else(|| {
+            self.path
+                .trim_end_matches(['\\', '/'])
+                .rsplit(['\\', '/'])
+                .next()
+                .unwrap_or(&self.path)
+        })
+    }
+}
+
+/// Bilan de l'ouverture d'un espace de travail : les chemins absents sont signalés,
+/// sans empêcher l'ouverture des autres.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenReport {
+    pub opened: usize,
+    pub missing: Vec<String>,
 }
 
 /// Données saisies pour créer une tâche ; le backend valide et complète le reste.
@@ -125,7 +192,7 @@ pub struct TasksChanged {
 pub mod args {
     use serde::{Deserialize, Serialize};
 
-    use super::{ContextId, NewTask, TaskId};
+    use super::{ContextId, NewTask, ResourceId, ResourceKind, TaskId};
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -146,6 +213,24 @@ pub mod args {
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     pub struct CaptureTask {
         pub input: String,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct LinkResource {
+        pub task_id: TaskId,
+        pub kind: ResourceKind,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ByTaskId {
+        pub task_id: TaskId,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct ByResourceId {
+        pub id: ResourceId,
     }
 }
 
@@ -195,12 +280,48 @@ mod tests {
             created_at: DateTime::parse_from_rfc3339("2026-11-30T08:00:00Z")
                 .expect("date valide")
                 .with_timezone(&Utc),
+            resources: vec![LocalResource {
+                id: 7,
+                task_id: 1,
+                kind: ResourceKind::Folder,
+                path: r"D:\M2_Data\TP_Spark".to_owned(),
+                label: None,
+                exists: true,
+            }],
         };
 
         let json = serde_json::to_value(&task).expect("serialisation");
         assert_eq!(json["due_date"], "2026-12-04T14:00:00");
+        assert_eq!(json["resources"][0]["kind"], "folder");
 
         let decoded: Task = serde_json::from_value(json).expect("deserialisation");
         assert_eq!(decoded, task);
+    }
+
+    #[test]
+    fn resource_kind_matches_database_values() {
+        for kind in [ResourceKind::Folder, ResourceKind::File] {
+            assert_eq!(ResourceKind::parse(kind.as_str()), Some(kind));
+        }
+        assert_eq!(ResourceKind::parse("url"), None);
+    }
+
+    #[test]
+    fn display_name_prefers_label_then_last_path_segment() {
+        let mut resource = LocalResource {
+            id: 1,
+            task_id: 1,
+            kind: ResourceKind::Folder,
+            path: r"D:\M2_Data\TP_Spark\".to_owned(),
+            label: None,
+            exists: true,
+        };
+        assert_eq!(resource.display_name(), "TP_Spark");
+
+        resource.path = r"C:\Cours\sujet.pdf".to_owned();
+        assert_eq!(resource.display_name(), "sujet.pdf");
+
+        resource.label = Some("Sujet du TP".to_owned());
+        assert_eq!(resource.display_name(), "Sujet du TP");
     }
 }
