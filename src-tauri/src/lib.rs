@@ -5,6 +5,7 @@ mod error;
 mod focus;
 mod launcher;
 mod quick_capture;
+mod reminders;
 
 use shared::window;
 use tauri::{Manager, WindowEvent};
@@ -36,6 +37,7 @@ pub fn run() {
                 eprintln!("[capture] {err}");
             }
             focus::spawn_ticker(app.handle().clone());
+            reminders::spawn_checker(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| match event {

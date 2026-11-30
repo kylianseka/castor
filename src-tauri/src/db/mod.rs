@@ -1,5 +1,6 @@
 pub mod contexts;
 pub mod pomodoro;
+pub mod reminders;
 pub mod resources;
 pub mod settings;
 pub mod tasks;
@@ -17,6 +18,7 @@ const MIGRATIONS_SLICE: &[M<'_>] = &[
     M::up(include_str!("migrations/002_frog.sql")),
     M::up(include_str!("migrations/003_settings.sql")),
     M::up(include_str!("migrations/004_focus.sql")),
+    M::up(include_str!("migrations/005_reminders.sql")),
 ];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATIONS_SLICE);
 
