@@ -302,22 +302,31 @@ pub fn start_focus(
     focus_state: State<'_, FocusState>,
     task_id: TaskId,
 ) -> AppResult<FocusSnapshot> {
-    let session = {
+    let (task, settings, done) = {
         let conn = state.db()?;
-        let task = db::tasks::get(&conn, task_id)?;
-        let settings = db::settings::get(&conn)?;
-        let done = db::pomodoro::count_for_task(&conn, task_id)?;
-        FocusSession::start(
-            &task,
-            settings.pomodoro_work_minutes,
-            settings.pomodoro_break_minutes,
-            done,
+        (
+            db::tasks::get(&conn, task_id)?,
+            db::settings::get(&conn)?,
+            db::pomodoro::count_for_task(&conn, task_id)?,
         )
     };
+    let session = FocusSession::start(
+        &task,
+        settings.pomodoro_work_minutes,
+        settings.pomodoro_break_minutes,
+        done,
+    );
     let snapshot = session.snapshot();
     *focus_state.lock()? = Some(session);
     focus::broadcast(&app, Some(snapshot.clone()))?;
     focus::show_bar(&app)?;
+    if settings.focus_opens_workspace && !task.resources.is_empty() {
+        // Un dossier déplacé ne doit pas empêcher le focus de démarrer : on le signale.
+        let report = launcher::open_all(&app, &task.resources, &settings)?;
+        if !report.missing.is_empty() {
+            eprintln!("[focus] introuvable(s) : {}", report.missing.join(", "));
+        }
+    }
     Ok(snapshot)
 }
 
@@ -360,7 +369,8 @@ pub fn show_focus_bar(app: AppHandle) -> AppResult<()> {
 #[tauri::command]
 pub fn expand_focus(app: AppHandle) -> AppResult<()> {
     focus::hide_bar(&app)?;
-    focus::restore_main(&app)
+    focus::restore_main(&app)?;
+    emit(&app, event::FOCUS_EXPANDED, ())
 }
 
 fn update_focus(

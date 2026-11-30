@@ -6,7 +6,7 @@ use shared::{
 
 use super::ui::{
     AlertDialog, Button, ButtonSize, ButtonVariant, Card, CardContent, CardDescription, CardHeader,
-    CardTitle, Icon, Input, TabsList, TabsTrigger, cn, icons,
+    CardTitle, Checkbox, Icon, Input, TabsList, TabsTrigger, cn, icons,
 };
 use crate::api::{self, ApiError};
 
@@ -397,6 +397,7 @@ fn CaptureSettings(current: AppSettings, status: Status) -> impl IntoView {
 fn PomodoroSettings(current: AppSettings, status: Status) -> impl IntoView {
     let work = RwSignal::new(current.pomodoro_work_minutes.to_string());
     let pause = RwSignal::new(current.pomodoro_break_minutes.to_string());
+    let opens_workspace = current.focus_opens_workspace;
     let base = StoredValue::new(current);
     let submit = move || {
         let (Ok(work_minutes), Ok(break_minutes)) = (work.get().parse(), pause.get().parse())
@@ -438,6 +439,20 @@ fn PomodoroSettings(current: AppSettings, status: Status) -> impl IntoView {
                     </label>
                     <Button on:click=move |_| submit()>"Enregistrer"</Button>
                 </form>
+                <label class="mt-4 flex items-center gap-2 text-sm">
+                    <Checkbox
+                        checked=opens_workspace
+                        aria_label="Ouvrir l'espace de travail au démarrage du focus"
+                        on:click=move |_| {
+                            let settings = AppSettings {
+                                focus_opens_workspace: !opens_workspace,
+                                ..base.get_value()
+                            };
+                            save_settings(settings, status, "Option du focus enregistrée.");
+                        }
+                    />
+                    "Ouvrir les dossiers et fichiers liés au démarrage du focus"
+                </label>
             </CardContent>
         </Card>
     }

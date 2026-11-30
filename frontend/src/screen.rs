@@ -6,4 +6,5 @@ pub enum Screen {
     Today,
     Context(ContextId),
     Settings,
+    Focus,
 }

@@ -200,20 +200,36 @@ fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
-/// Affiche la barre en haut et au centre de l'écran, et réduit la fenêtre principale.
+/// Affiche la barre à sa dernière position (centrée en haut par défaut) et réduit
+/// la fenêtre principale.
 pub fn show_bar(app: &AppHandle) -> AppResult<()> {
     let bar = webview_window(app, window::FOCUS)?;
-    place_top_center(&bar)?;
+    let saved = db::settings::focus_bar_position(&*app.state::<AppState>().db()?)?;
+    match saved {
+        Some((x, y)) if is_on_a_monitor(&bar, x, y)? => bar
+            .set_position(PhysicalPosition::new(x, y))
+            .map_err(window_error)?,
+        // Jamais déplacée, ou écran débranché depuis : on la recentre.
+        _ => place_top_center(&bar)?,
+    }
     bar.show().map_err(window_error)?;
     webview_window(app, window::MAIN)?
         .minimize()
         .map_err(window_error)
 }
 
+/// Masque la barre en mémorisant sa position, pour la retrouver au prochain focus.
 pub fn hide_bar(app: &AppHandle) -> AppResult<()> {
-    webview_window(app, window::FOCUS)?
-        .hide()
-        .map_err(window_error)
+    let bar = webview_window(app, window::FOCUS)?;
+    if bar.is_visible().map_err(window_error)? {
+        let position = bar.outer_position().map_err(window_error)?;
+        db::settings::save_focus_bar_position(
+            &*app.state::<AppState>().db()?,
+            position.x,
+            position.y,
+        )?;
+    }
+    bar.hide().map_err(window_error)
 }
 
 /// Ramène la fenêtre principale au premier plan.
@@ -244,6 +260,21 @@ fn place_top_center(bar: &WebviewWindow) -> AppResult<()> {
     let to_i32 = |value: i64| i32::try_from(value).unwrap_or_default();
     bar.set_position(PhysicalPosition::new(to_i32(x), to_i32(y)))
         .map_err(window_error)
+}
+
+/// Vrai si le point appartient à l'un des écrans actuellement branchés.
+fn is_on_a_monitor(bar: &WebviewWindow, x: i32, y: i32) -> AppResult<bool> {
+    let monitors = bar.available_monitors().map_err(window_error)?;
+    Ok(monitors.iter().any(|monitor| {
+        let origin = monitor.position();
+        let size = monitor.size();
+        let inside = |value: i32, start: i32, length: u32| {
+            let value = i64::from(value);
+            let start = i64::from(start);
+            value >= start && value < start + i64::from(length)
+        };
+        inside(x, origin.x, size.width) && inside(y, origin.y, size.height)
+    }))
 }
 
 fn webview_window(app: &AppHandle, label: &str) -> AppResult<WebviewWindow> {

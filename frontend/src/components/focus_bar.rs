@@ -7,32 +7,49 @@ use super::ui::{
 };
 use crate::api::{self, ApiError};
 
-/// Focus en cours : barre flottante (`floating`) ou bandeau de la fenêtre principale.
-/// L'état arrive chaque seconde du minuteur Rust via l'événement `focus-tick`.
-#[component]
-pub fn FocusBar(floating: bool) -> impl IntoView {
-    let snapshot = RwSignal::new(None::<FocusSnapshot>);
-    let action_error = RwSignal::new(None::<String>);
-    let contexts = LocalResource::new(api::list_contexts);
+/// État du focus partagé par contexte : un seul abonnement à `focus-tick` par fenêtre,
+/// quel que soit le nombre de composants qui l'affichent.
+#[derive(Debug, Clone, Copy)]
+pub struct FocusSignal {
+    pub snapshot: RwSignal<Option<FocusSnapshot>>,
+    pub error: RwSignal<Option<String>>,
+}
 
+/// Crée l'état du focus de la fenêtre, s'abonne au minuteur et le fournit en contexte.
+pub fn provide_focus_signal() -> FocusSignal {
+    let signal = FocusSignal {
+        snapshot: RwSignal::new(None),
+        error: RwSignal::new(None),
+    };
     spawn_local(async move {
         match api::get_focus_state().await {
-            Ok(current) => snapshot.set(current),
-            Err(err) => action_error.set(Some(err.to_string())),
+            Ok(current) => signal.snapshot.set(current),
+            Err(err) => signal.error.set(Some(err.to_string())),
         }
     });
     spawn_local(async move {
         let subscription = api::listen(event::FOCUS_TICK, move |next: Option<FocusSnapshot>| {
-            snapshot.set(next);
+            signal.snapshot.set(next);
         });
         if let Err(err) = subscription.await {
-            action_error.set(Some(err.to_string()));
+            signal.error.set(Some(err.to_string()));
         }
     });
+    provide_context(signal);
+    signal
+}
+
+/// Focus en cours : barre flottante (`floating`) ou bandeau de la fenêtre principale.
+/// L'état arrive chaque seconde du minuteur Rust via l'événement `focus-tick`.
+#[component]
+pub fn FocusBar(floating: bool) -> impl IntoView {
+    let FocusSignal { snapshot, error } =
+        use_context::<FocusSignal>().unwrap_or_else(provide_focus_signal);
+    let contexts = LocalResource::new(api::list_contexts);
 
     move || {
         snapshot.get().map(|current| {
-            view! { <FocusBarContent current floating contexts action_error /> }
+            view! { <FocusBarContent current floating contexts action_error=error /> }
         })
     }
 }
@@ -161,12 +178,12 @@ fn BarButton(
 }
 
 /// Temps restant au format `mm:ss`.
-fn format_clock(seconds: u32) -> String {
+pub(super) fn format_clock(seconds: u32) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// Part écoulée de la phase, en pourcentage entier.
-fn elapsed_percent(remaining_seconds: u32, total_seconds: u32) -> u32 {
+pub(super) fn elapsed_percent(remaining_seconds: u32, total_seconds: u32) -> u32 {
     if total_seconds == 0 {
         return 100;
     }

@@ -66,6 +66,8 @@ pub struct AppSettings {
     pub folder_opener: FolderOpener,
     /// Chemin de `Code.exe` ; détecté automatiquement s'il est absent.
     pub vscode_path: Option<String>,
+    /// Ouvre les dossiers et fichiers liés quand un focus démarre.
+    pub focus_opens_workspace: bool,
 }
 
 /// Bornes communes aux durées Pomodoro, en minutes.
@@ -187,6 +189,8 @@ pub mod event {
     pub const SETTINGS_CHANGED: &str = "settings-changed";
     /// État du focus chaque seconde : `Option<FocusSnapshot>` (`None` = aucun focus).
     pub const FOCUS_TICK: &str = "focus-tick";
+    /// La barre flottante demande l'écran Focus plein dans la fenêtre principale.
+    pub const FOCUS_EXPANDED: &str = "focus-expanded";
 }
 
 /// Domaine d'activité (méthode PARA) : École, Salarié, Perso…

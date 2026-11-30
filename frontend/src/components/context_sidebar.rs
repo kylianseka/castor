@@ -2,6 +2,7 @@ use leptos::prelude::*;
 use shared::Context;
 
 use super::command_palette::PaletteOpen;
+use super::focus_bar::{FocusSignal, format_clock};
 use super::ui::{Icon, cn, icons};
 use crate::api::ApiError;
 use crate::screen::Screen;
@@ -70,6 +71,7 @@ pub fn ContextSidebar(
                     </svg>
                     "Aujourd'hui"
                 </button>
+                <FocusNavItem screen />
                 <p class="text-muted-foreground mt-4 mb-1 px-3 text-xs font-medium">"Contextes"</p>
                 {move || match contexts.get() {
                     None => {
@@ -119,5 +121,32 @@ fn ContextItem(context: Context, screen: RwSignal<Screen>) -> impl IntoView {
             <span class="size-2.5 shrink-0 rounded-full" style=dot_style aria-hidden="true" />
             <span class="truncate">{context.name}</span>
         </button>
+    }
+}
+
+/// Entrée « Focus » avec le temps restant, visible seulement pendant un focus.
+#[component]
+fn FocusNavItem(screen: RwSignal<Screen>) -> impl IntoView {
+    let focus = use_context::<FocusSignal>();
+    let is_focus = move || screen.get() == Screen::Focus;
+    move || {
+        focus
+            .and_then(|signal| signal.snapshot.get())
+            .map(|current| {
+                view! {
+                    <button
+                        type="button"
+                        class=move || cn(&[ITEM, if is_focus() { ITEM_ACTIVE } else { "" }])
+                        aria-current=move || is_focus().then_some("page")
+                        on:click=move |_| screen.set(Screen::Focus)
+                    >
+                        <Icon paths=icons::TIMER />
+                        <span class="flex-1">"Focus"</span>
+                        <span class="text-muted-foreground font-mono text-xs tabular-nums">
+                            {format_clock(current.remaining_seconds)}
+                        </span>
+                    </button>
+                }
+            })
     }
 }

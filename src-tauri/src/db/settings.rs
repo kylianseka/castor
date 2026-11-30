@@ -8,16 +8,17 @@ use shared::{AppSettings, FolderOpener, POMODORO_MINUTES_RANGE, Theme};
 use crate::error::{AppError, AppResult};
 
 pub fn get(conn: &Connection) -> AppResult<AppSettings> {
-    let (theme, capture_shortcut, work, pause, opener, vscode_path): (
+    let (theme, capture_shortcut, work, pause, opener, vscode_path, opens_workspace): (
         String,
         String,
         u32,
         u32,
         String,
         Option<String>,
+        bool,
     ) = conn.query_row(
         "SELECT theme, capture_shortcut, pomodoro_work_minutes, pomodoro_break_minutes, \
-         folder_opener, vscode_path FROM app_settings WHERE id = 1",
+         folder_opener, vscode_path, focus_opens_workspace FROM app_settings WHERE id = 1",
         [],
         |row| {
             Ok((
@@ -27,6 +28,7 @@ pub fn get(conn: &Connection) -> AppResult<AppSettings> {
                 row.get(3)?,
                 row.get(4)?,
                 row.get(5)?,
+                row.get(6)?,
             ))
         },
     )?;
@@ -40,6 +42,7 @@ pub fn get(conn: &Connection) -> AppResult<AppSettings> {
             AppError::CorruptData(format!("ouverture des dossiers « {opener} » inconnue"))
         })?,
         vscode_path,
+        focus_opens_workspace: opens_workspace,
     })
 }
 
@@ -49,7 +52,7 @@ pub fn update(conn: &Connection, settings: &AppSettings) -> AppResult<AppSetting
     validate(settings)?;
     conn.execute(
         "UPDATE app_settings SET theme = ?1, capture_shortcut = ?2, pomodoro_work_minutes = ?3, \
-         pomodoro_break_minutes = ?4, folder_opener = ?5, vscode_path = ?6 WHERE id = 1",
+         pomodoro_break_minutes = ?4, folder_opener = ?5, vscode_path = ?6, \n         focus_opens_workspace = ?7 WHERE id = 1",
         params![
             settings.theme.as_str(),
             settings.capture_shortcut,
@@ -57,9 +60,28 @@ pub fn update(conn: &Connection, settings: &AppSettings) -> AppResult<AppSetting
             settings.pomodoro_break_minutes,
             settings.folder_opener.as_str(),
             settings.vscode_path,
+            settings.focus_opens_workspace,
         ],
     )?;
     get(conn)
+}
+
+/// Dernière position de la barre de focus (pixels physiques), si elle a été déplacée.
+pub fn focus_bar_position(conn: &Connection) -> AppResult<Option<(i32, i32)>> {
+    let (x, y): (Option<i32>, Option<i32>) = conn.query_row(
+        "SELECT focus_bar_x, focus_bar_y FROM app_settings WHERE id = 1",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    Ok(x.zip(y))
+}
+
+pub fn save_focus_bar_position(conn: &Connection, x: i32, y: i32) -> AppResult<()> {
+    conn.execute(
+        "UPDATE app_settings SET focus_bar_x = ?1, focus_bar_y = ?2 WHERE id = 1",
+        params![x, y],
+    )?;
+    Ok(())
 }
 
 fn validate(settings: &AppSettings) -> AppResult<()> {
@@ -106,6 +128,7 @@ mod tests {
         assert_eq!(settings.pomodoro_break_minutes, 5);
         assert_eq!(settings.folder_opener, FolderOpener::Explorer);
         assert_eq!(settings.vscode_path, None);
+        assert!(settings.focus_opens_workspace);
     }
 
     #[test]
@@ -118,10 +141,26 @@ mod tests {
             pomodoro_break_minutes: 10,
             folder_opener: FolderOpener::VsCode,
             vscode_path: Some(r"C:\Program Files\Microsoft VS Code\Code.exe".to_owned()),
+            focus_opens_workspace: false,
         };
 
         assert_eq!(update(&conn, &wanted).expect("mise à jour"), wanted);
         assert_eq!(get(&conn).expect("relecture"), wanted);
+    }
+
+    #[test]
+    fn focus_bar_position_is_absent_then_remembered() {
+        let conn = open_in_memory();
+        assert_eq!(focus_bar_position(&conn).expect("lecture"), None);
+
+        save_focus_bar_position(&conn, 640, 12).expect("enregistrement");
+
+        assert_eq!(
+            focus_bar_position(&conn).expect("relecture"),
+            Some((640, 12))
+        );
+        // Les autres réglages ne sont pas touchés.
+        assert_eq!(get(&conn).expect("réglages").pomodoro_work_minutes, 25);
     }
 
     #[test]

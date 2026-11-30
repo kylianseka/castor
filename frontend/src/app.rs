@@ -4,8 +4,8 @@ use shared::{AppSettings, TasksChanged, event};
 
 use crate::api;
 use crate::components::{
-    CommandPalette, ContextSidebar, ExpandedTask, FocusBar, PaletteOpen, SettingsPanel, TaskPanel,
-    TodayPanel,
+    CommandPalette, ContextSidebar, ExpandedTask, FocusBar, FocusScreen, PaletteOpen,
+    SettingsPanel, TaskPanel, TodayPanel, provide_focus_signal,
 };
 use crate::screen::Screen;
 use crate::theme;
@@ -22,6 +22,7 @@ pub fn App() -> impl IntoView {
     let settings = LocalResource::new(api::get_settings);
     let screen = RwSignal::new(Screen::Today);
     provide_context(ExpandedTask(RwSignal::new(None)));
+    provide_focus_signal();
     let palette_open = RwSignal::new(false);
     provide_context(PaletteOpen(palette_open));
     // Ctrl+K ouvre ou ferme la palette depuis n'importe quel écran.
@@ -43,6 +44,10 @@ pub fn App() -> impl IntoView {
     subscribe(event::SETTINGS_CHANGED, move |_: AppSettings| {
         settings.refetch();
     });
+    // « Agrandir » depuis la barre flottante ouvre l'écran Focus plein.
+    subscribe(event::FOCUS_EXPANDED, move |(): ()| {
+        screen.set(Screen::Focus);
+    });
 
     Effect::new(move |_| {
         if let Some(Ok(current)) = settings.get() {
@@ -63,7 +68,9 @@ pub fn App() -> impl IntoView {
         <div class="flex h-screen">
             <ContextSidebar contexts screen />
             <div class="flex min-w-0 flex-1 flex-col">
-            <FocusBar floating=false />
+            <Show when=move || screen.get() != Screen::Focus>
+                <FocusBar floating=false />
+            </Show>
             <main class="flex-1 overflow-y-auto">
                 {move || match screen.get() {
                     Screen::Today => view! { <TodayPanel contexts tasks_version /> }.into_any(),
@@ -71,6 +78,7 @@ pub fn App() -> impl IntoView {
                         view! { <TaskPanel context_id contexts tasks_version /> }.into_any()
                     }
                     Screen::Settings => view! { <SettingsPanel contexts settings /> }.into_any(),
+                    Screen::Focus => view! { <FocusScreen contexts /> }.into_any(),
                 }}
             </main>
             </div>
