@@ -21,7 +21,7 @@ pub fn ContextSidebar(
     view! {
         <aside class="bg-muted/40 flex w-60 shrink-0 flex-col border-r">
             <div class="px-5 py-5">
-                <span class="text-lg font-semibold tracking-tight">"TaskFlow"</span>
+                <span class="text-lg font-semibold tracking-tight">"Castor"</span>
             </div>
             {palette
                 .map(|open| {

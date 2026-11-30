@@ -1,6 +1,6 @@
 [package]
 name = "frontend"
-description = "Interface Leptos (CSR, WebAssembly) de TaskFlow Desktop"
+description = "Interface Leptos (CSR, WebAssembly) de Castor"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

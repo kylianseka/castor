@@ -1,6 +1,6 @@
 [package]
 name = "taskflow"
-description = "TaskFlow Desktop : gestion de tâches local-first et lancement d'espaces de travail"
+description = "Castor : gestion de tâches local-first et lancement d'espaces de travail"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

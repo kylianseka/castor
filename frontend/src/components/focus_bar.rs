@@ -125,7 +125,7 @@ fn FocusBarContent(
                 />
                 {if floating {
                     view! {
-                        <BarButton label="Agrandir TaskFlow" icon=icons::MAXIMIZE on_click=move || run_reporting(action_error, api::expand_focus()) />
+                        <BarButton label="Agrandir Castor" icon=icons::MAXIMIZE on_click=move || run_reporting(action_error, api::expand_focus()) />
                     }
                         .into_any()
                 } else {
