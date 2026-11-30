@@ -1,10 +1,11 @@
-use leptos::{logging, prelude::*, task::spawn_local};
+use leptos::{ev, logging, prelude::*, task::spawn_local};
 use serde::de::DeserializeOwned;
 use shared::{AppSettings, TasksChanged, event};
 
 use crate::api;
 use crate::components::{
-    ContextSidebar, ExpandedTask, FocusBar, SettingsPanel, TaskPanel, TodayPanel,
+    CommandPalette, ContextSidebar, ExpandedTask, FocusBar, PaletteOpen, SettingsPanel, TaskPanel,
+    TodayPanel,
 };
 use crate::screen::Screen;
 use crate::theme;
@@ -21,6 +22,15 @@ pub fn App() -> impl IntoView {
     let settings = LocalResource::new(api::get_settings);
     let screen = RwSignal::new(Screen::Today);
     provide_context(ExpandedTask(RwSignal::new(None)));
+    let palette_open = RwSignal::new(false);
+    provide_context(PaletteOpen(palette_open));
+    // Ctrl+K ouvre ou ferme la palette depuis n'importe quel écran.
+    let _palette_shortcut = window_event_listener(ev::keydown, move |event| {
+        if (event.ctrl_key() || event.meta_key()) && event.key().eq_ignore_ascii_case("k") {
+            event.prevent_default();
+            palette_open.update(|open| *open = !*open);
+        }
+    });
 
     subscribe(event::TASKS_CHANGED, move |_: TasksChanged| {
         bump(tasks_version);
@@ -64,6 +74,7 @@ pub fn App() -> impl IntoView {
                 }}
             </main>
             </div>
+            <CommandPalette contexts screen />
         </div>
     }
 }

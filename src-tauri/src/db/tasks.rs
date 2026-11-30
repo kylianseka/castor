@@ -23,6 +23,18 @@ pub fn list_by_context(conn: &Connection, context_id: ContextId) -> AppResult<Ve
     load(conn, rows)
 }
 
+/// Tâches non terminées de tous les contextes, pour la palette Ctrl+K.
+pub fn list_open(conn: &Connection, limit: u32) -> AppResult<Vec<Task>> {
+    let sql = format!(
+        "SELECT {TASK_COLUMNS} FROM tasks WHERE is_completed = 0          ORDER BY priority DESC, due_date IS NULL, due_date, id LIMIT ?1"
+    );
+    let mut statement = conn.prepare(&sql)?;
+    let rows = statement
+        .query_map(params![limit], read_row)?
+        .collect::<Result<Vec<_>, _>>()?;
+    load(conn, rows)
+}
+
 pub fn get(conn: &Connection, id: TaskId) -> AppResult<Task> {
     let sql = format!("SELECT {TASK_COLUMNS} FROM tasks WHERE id = ?1");
     let row = conn
@@ -269,6 +281,23 @@ mod tests {
             .collect();
 
         assert_eq!(ids, [high.id, low.id, done.id]);
+    }
+
+    #[test]
+    fn list_open_spans_contexts_skips_completed_and_respects_limit() {
+        let conn = open_in_memory();
+        let school = create(&conn, &new_task(SCHOOL, "École", Priority::High), now()).expect("a");
+        let inbox = create(&conn, &new_task(INBOX, "Inbox", Priority::Low), now()).expect("b");
+        let done = create(&conn, &new_task(INBOX, "Faite", Priority::High), now()).expect("c");
+        toggle_completed(&conn, done.id).expect("terminer");
+
+        let ids: Vec<TaskId> = list_open(&conn, 10)
+            .expect("liste")
+            .iter()
+            .map(|task| task.id)
+            .collect();
+        assert_eq!(ids, [school.id, inbox.id]);
+        assert_eq!(list_open(&conn, 1).expect("limite").len(), 1);
     }
 
     #[test]

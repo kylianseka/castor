@@ -1,6 +1,7 @@
 use leptos::prelude::*;
 use shared::Context;
 
+use super::command_palette::PaletteOpen;
 use super::ui::{Icon, cn, icons};
 use crate::api::ApiError;
 use crate::screen::Screen;
@@ -16,11 +17,28 @@ pub fn ContextSidebar(
 ) -> impl IntoView {
     let is_today = move || screen.get() == Screen::Today;
     let is_settings = move || screen.get() == Screen::Settings;
+    let palette = use_context::<PaletteOpen>().map(|PaletteOpen(open)| open);
     view! {
         <aside class="bg-muted/40 flex w-60 shrink-0 flex-col border-r">
             <div class="px-5 py-5">
                 <span class="text-lg font-semibold tracking-tight">"TaskFlow"</span>
             </div>
+            {palette
+                .map(|open| {
+                    view! {
+                        <div class="px-2 pb-2">
+                            <button
+                                type="button"
+                                class="text-muted-foreground hover:bg-accent hover:text-accent-foreground bg-background flex w-full items-center gap-2 rounded-md border px-3 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                on:click=move |_| open.set(true)
+                            >
+                                <Icon paths=icons::SEARCH />
+                                <span class="flex-1 text-left">"Rechercher…"</span>
+                                <kbd class="bg-muted rounded border px-1.5 font-mono text-[10px]">"Ctrl K"</kbd>
+                            </button>
+                        </div>
+                    }
+                })}
             <nav class="flex flex-1 flex-col gap-1 px-2" aria-label="Navigation">
                 <button
                     type="button"

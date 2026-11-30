@@ -83,6 +83,11 @@ pub async fn list_tasks(context_id: ContextId) -> Result<Vec<Task>, ApiError> {
     invoke(command::LIST_TASKS, &args::ListTasks { context_id }).await
 }
 
+/// Tâches non terminées de tous les contextes (palette Ctrl+K).
+pub async fn list_open_tasks() -> Result<Vec<Task>, ApiError> {
+    invoke(command::LIST_OPEN_TASKS, &NoArgs {}).await
+}
+
 pub async fn create_task(input: NewTask) -> Result<Task, ApiError> {
     invoke(command::CREATE_TASK, &args::CreateTask { input }).await
 }

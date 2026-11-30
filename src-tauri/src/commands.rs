@@ -45,6 +45,14 @@ pub fn list_tasks(state: State<'_, AppState>, context_id: ContextId) -> AppResul
     db::tasks::list_by_context(&*state.db()?, context_id)
 }
 
+/// Nombre maximal de tâches proposées par la palette Ctrl+K.
+const PALETTE_TASK_LIMIT: u32 = 500;
+
+#[tauri::command]
+pub fn list_open_tasks(state: State<'_, AppState>) -> AppResult<Vec<Task>> {
+    db::tasks::list_open(&*state.db()?, PALETTE_TASK_LIMIT)
+}
+
 #[tauri::command]
 pub fn create_task(app: AppHandle, state: State<'_, AppState>, input: NewTask) -> AppResult<Task> {
     let task = db::tasks::create(&*state.db()?, &input, Utc::now())?;

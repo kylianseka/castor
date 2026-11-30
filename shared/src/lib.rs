@@ -15,6 +15,7 @@ pub type ResourceId = i64;
 pub mod command {
     pub const LIST_CONTEXTS: &str = "list_contexts";
     pub const LIST_TASKS: &str = "list_tasks";
+    pub const LIST_OPEN_TASKS: &str = "list_open_tasks";
     pub const CREATE_TASK: &str = "create_task";
     pub const TOGGLE_TASK_COMPLETED: &str = "toggle_task_completed";
     pub const DELETE_TASK: &str = "delete_task";

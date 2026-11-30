@@ -53,6 +53,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_contexts,
             commands::list_tasks,
+            commands::list_open_tasks,
             commands::create_task,
             commands::toggle_task_completed,
             commands::delete_task,
