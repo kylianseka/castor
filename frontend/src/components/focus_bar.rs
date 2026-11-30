@@ -76,13 +76,18 @@ fn FocusBarContent(
             .map_or_default(|context| format!("background-color: {}", context.color_hex))
     };
     let container = cn(&[
-        "flex items-center gap-3 px-3",
+        "flex items-center",
         if floating {
-            "bg-background h-screen rounded-lg border"
+            "bg-background h-screen gap-2 rounded-lg border px-2.5"
         } else {
-            "bg-muted/40 h-12 shrink-0 border-b"
+            "bg-muted/40 h-12 shrink-0 gap-3 border-b px-3"
         },
     ]);
+    let phase_summary = format!(
+        "{} · {} session(s) terminée(s)",
+        current.phase.label(),
+        current.completed_sessions
+    );
     let drag_region = floating.then_some("");
     let title = current.task_title.clone();
     let title_tooltip = title.clone();
@@ -90,20 +95,34 @@ fn FocusBarContent(
     view! {
         <div class=container data-tauri-drag-region=drag_region>
             <span class="bg-muted-foreground size-2.5 shrink-0 rounded-full" style=dot_style aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate text-sm font-medium" title=title_tooltip data-tauri-drag-region=drag_region>
+            <span class=if floating { "min-w-0 flex-1 truncate text-xs font-medium" } else { "min-w-0 flex-1 truncate text-sm font-medium" } title=title_tooltip data-tauri-drag-region=drag_region>
                 {title}
             </span>
             <Progress
                 value=percent
                 aria_label=format!("{} : {percent} %", current.phase.label())
-                class=if is_break { "w-24 [&>div]:bg-emerald-500" } else { "w-24" }
+                class=cn(&[
+                    if floating { "w-14" } else { "w-24" },
+                    if is_break { "[&>div]:bg-emerald-500" } else { "" },
+                ])
             />
-            <span class="font-mono text-sm tabular-nums">{format_clock(current.remaining_seconds)}</span>
-            <Badge variant=if is_break { BadgeVariant::Outline } else { BadgeVariant::Secondary }>
-                {format!("{} · {}", current.phase.label(), current.completed_sessions)}
-            </Badge>
+            <span
+                class=if floating { "font-mono text-xs tabular-nums" } else { "font-mono text-sm tabular-nums" }
+                title=phase_summary.clone()
+            >
+                {format_clock(current.remaining_seconds)}
+            </span>
+            {(!floating)
+                .then(|| {
+                    view! {
+                        <Badge variant=if is_break { BadgeVariant::Outline } else { BadgeVariant::Secondary }>
+                            {phase_summary}
+                        </Badge>
+                    }
+                })}
             {move || action_error.get().map(|message| view! { <span class="text-destructive max-w-40 truncate text-xs" title=message.clone()>{message.clone()}</span> })}
-            <div class="flex items-center">
+            // Barre flottante : boutons de 28 px et icônes de 14 px pour tenir en 420×44.
+            <div class=if floating { "flex items-center [&_button]:size-7 [&_svg]:size-3.5" } else { "flex items-center" }>
                 {if current.is_paused {
                     view! {
                         <BarButton label="Reprendre" icon=icons::PLAY on_click=move || run_reporting(action_error, api::resume_focus()) />
