@@ -7,9 +7,10 @@ use std::sync::{Mutex, MutexGuard};
 
 use chrono::{Local, NaiveDate, Utc};
 use rusqlite::Connection;
+use serde::Serialize;
 use shared::{
-    Context, ContextId, LocalResource, NewTask, OpenReport, ResourceId, ResourceKind, Task, TaskId,
-    TasksChanged, TodayView, event,
+    AppSettings, Context, ContextId, ContextInput, FolderOpener, LocalResource, NewTask,
+    OpenReport, ResourceId, ResourceKind, Task, TaskId, TasksChanged, TodayView, event,
 };
 use tauri::{AppHandle, Emitter, State};
 
@@ -175,8 +176,11 @@ pub fn unlink_resource(
 
 #[tauri::command]
 pub fn open_resource(app: AppHandle, state: State<'_, AppState>, id: ResourceId) -> AppResult<()> {
-    let resource = db::resources::get(&*state.db()?, id)?;
-    launcher::open(&app, &resource)
+    let (resource, settings) = {
+        let conn = state.db()?;
+        (db::resources::get(&conn, id)?, db::settings::get(&conn)?)
+    };
+    launcher::open(&app, &resource, &settings)
 }
 
 /// Ouvre d'un coup toutes les ressources de la tâche (son « espace de travail »).
@@ -186,13 +190,99 @@ pub fn open_task_workspace(
     state: State<'_, AppState>,
     task_id: TaskId,
 ) -> AppResult<OpenReport> {
-    let resources = db::resources::list_for_task(&*state.db()?, task_id)?;
+    let (resources, settings) = {
+        let conn = state.db()?;
+        (
+            db::resources::list_for_task(&conn, task_id)?,
+            db::settings::get(&conn)?,
+        )
+    };
     if resources.is_empty() {
         return Err(AppError::Validation(
             "aucun dossier ni fichier n'est lié à cette tâche".to_owned(),
         ));
     }
-    launcher::open_all(&app, &resources)
+    launcher::open_all(&app, &resources, &settings)
+}
+
+#[tauri::command]
+pub fn create_context(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: ContextInput,
+) -> AppResult<Context> {
+    let context = db::contexts::create(&*state.db()?, &input)?;
+    emit(&app, event::CONTEXTS_CHANGED, ())?;
+    Ok(context)
+}
+
+#[tauri::command]
+pub fn update_context(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: ContextId,
+    input: ContextInput,
+) -> AppResult<Context> {
+    let context = db::contexts::update(&*state.db()?, id, &input)?;
+    emit(&app, event::CONTEXTS_CHANGED, ())?;
+    Ok(context)
+}
+
+/// Supprime le contexte et ses tâches (cascade) : le frontend recharge les deux.
+#[tauri::command]
+pub fn delete_context(app: AppHandle, state: State<'_, AppState>, id: ContextId) -> AppResult<()> {
+    db::contexts::delete(&*state.db()?, id)?;
+    emit(&app, event::CONTEXTS_CHANGED, ())
+}
+
+#[tauri::command]
+pub fn count_context_tasks(state: State<'_, AppState>, id: ContextId) -> AppResult<u32> {
+    db::contexts::count_tasks(&*state.db()?, id)
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> AppResult<AppSettings> {
+    db::settings::get(&*state.db()?)
+}
+
+/// Enregistre les réglages. Le nouveau raccourci est activé avant l'écriture en base,
+/// et rétabli si celle-ci échoue : réglage stocké et raccourci actif restent alignés.
+#[tauri::command]
+pub fn update_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> AppResult<AppSettings> {
+    let mut wanted = settings;
+    wanted.capture_shortcut = capture_window::normalize_shortcut(&wanted.capture_shortcut)?;
+    if wanted.folder_opener == FolderOpener::VsCode && wanted.vscode_path.is_none() {
+        wanted.vscode_path =
+            launcher::detect_vscode().and_then(|path| path.to_str().map(str::to_owned));
+    }
+
+    let conn = state.db()?;
+    let previous = db::settings::get(&conn)?;
+    capture_window::replace_shortcut(&app, &previous.capture_shortcut, &wanted.capture_shortcut)?;
+    let saved = match db::settings::update(&conn, &wanted) {
+        Ok(saved) => saved,
+        Err(err) => {
+            capture_window::replace_shortcut(
+                &app,
+                &wanted.capture_shortcut,
+                &previous.capture_shortcut,
+            )?;
+            return Err(err);
+        }
+    };
+    drop(conn);
+    emit(&app, event::SETTINGS_CHANGED, saved.clone())?;
+    Ok(saved)
+}
+
+/// Sélecteur de `Code.exe` ; `None` si annulé. `async` car le sélecteur est bloquant.
+#[tauri::command]
+pub async fn pick_vscode_path(app: AppHandle) -> AppResult<Option<String>> {
+    Ok(launcher::pick_executable(&app)?.and_then(|path| path.to_str().map(str::to_owned)))
 }
 
 /// « Aujourd'hui » au sens de l'utilisateur : la date locale, pas la date UTC.
@@ -203,6 +293,10 @@ fn local_today() -> NaiveDate {
 /// Prévient toutes les fenêtres (principale, et plus tard la capture rapide)
 /// qu'elles doivent recharger les tâches du contexte.
 fn notify_tasks_changed(app: &AppHandle, context_id: ContextId) -> AppResult<()> {
-    app.emit(event::TASKS_CHANGED, TasksChanged { context_id })
+    emit(app, event::TASKS_CHANGED, TasksChanged { context_id })
+}
+
+fn emit<T: Serialize + Clone>(app: &AppHandle, name: &str, payload: T) -> AppResult<()> {
+    app.emit(name, payload)
         .map_err(|err| AppError::Event(err.to_string()))
 }

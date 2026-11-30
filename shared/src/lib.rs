@@ -28,6 +28,108 @@ pub mod command {
     pub const UNLINK_RESOURCE: &str = "unlink_resource";
     pub const OPEN_RESOURCE: &str = "open_resource";
     pub const OPEN_TASK_WORKSPACE: &str = "open_task_workspace";
+    pub const CREATE_CONTEXT: &str = "create_context";
+    pub const UPDATE_CONTEXT: &str = "update_context";
+    pub const DELETE_CONTEXT: &str = "delete_context";
+    pub const COUNT_CONTEXT_TASKS: &str = "count_context_tasks";
+    pub const GET_SETTINGS: &str = "get_settings";
+    pub const UPDATE_SETTINGS: &str = "update_settings";
+    pub const PICK_VSCODE_PATH: &str = "pick_vscode_path";
+}
+
+/// Contexte de repli de la capture rapide : il ne peut être ni renommé ni supprimé.
+pub const FALLBACK_CONTEXT: &str = "Inbox";
+
+/// Couleurs proposées pour les contextes (nuances 600 de Tailwind).
+pub const CONTEXT_PALETTE: [&str; 10] = [
+    "#737373", "#DC2626", "#EA580C", "#D97706", "#16A34A", "#0D9488", "#2563EB", "#4F46E5",
+    "#9333EA", "#DB2777",
+];
+
+/// Réglages de l'application, stockés dans la table `app_settings`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppSettings {
+    pub theme: Theme,
+    /// Format `global-hotkey`, par exemple `shift+control+Space`.
+    pub capture_shortcut: String,
+    pub pomodoro_work_minutes: u32,
+    pub pomodoro_break_minutes: u32,
+    pub folder_opener: FolderOpener,
+    /// Chemin de `Code.exe` ; détecté automatiquement s'il est absent.
+    pub vscode_path: Option<String>,
+}
+
+/// Bornes communes aux durées Pomodoro, en minutes.
+pub const POMODORO_MINUTES_RANGE: std::ops::RangeInclusive<u32> = 1..=120;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Light,
+    Dark,
+    System,
+}
+
+impl Theme {
+    pub const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+            Self::System => "system",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|theme| theme.as_str() == raw)
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Light => "Clair",
+            Self::Dark => "Sombre",
+            Self::System => "Système",
+        }
+    }
+}
+
+/// Application qui ouvre les dossiers liés (les fichiers gardent leur application par défaut).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderOpener {
+    Explorer,
+    #[serde(rename = "vscode")]
+    VsCode,
+}
+
+impl FolderOpener {
+    pub const ALL: [Self; 2] = [Self::Explorer, Self::VsCode];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Explorer => "explorer",
+            Self::VsCode => "vscode",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|opener| opener.as_str() == raw)
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Explorer => "Explorateur Windows",
+            Self::VsCode => "Visual Studio Code",
+        }
+    }
+}
+
+/// Nom et couleur saisis pour créer ou modifier un contexte.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextInput {
+    pub name: String,
+    pub color_hex: String,
 }
 
 /// Libellés des fenêtres déclarées dans `tauri.conf.json`.
@@ -39,6 +141,10 @@ pub mod window {
 /// Noms des événements émis par le backend.
 pub mod event {
     pub const TASKS_CHANGED: &str = "tasks-changed";
+    /// Contextes créés, modifiés ou supprimés (la charge utile est vide).
+    pub const CONTEXTS_CHANGED: &str = "contexts-changed";
+    /// Réglages modifiés : la charge utile est le nouvel `AppSettings`.
+    pub const SETTINGS_CHANGED: &str = "settings-changed";
 }
 
 /// Domaine d'activité (méthode PARA) : École, Salarié, Perso…
@@ -192,7 +298,7 @@ pub struct TasksChanged {
 pub mod args {
     use serde::{Deserialize, Serialize};
 
-    use super::{ContextId, NewTask, ResourceId, ResourceKind, TaskId};
+    use super::{AppSettings, ContextId, ContextInput, NewTask, ResourceId, ResourceKind, TaskId};
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -231,6 +337,27 @@ pub mod args {
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     pub struct ByResourceId {
         pub id: ResourceId,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct ByContextId {
+        pub id: ContextId,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct CreateContext {
+        pub input: ContextInput,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct UpdateContext {
+        pub id: ContextId,
+        pub input: ContextInput,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct UpdateSettings {
+        pub settings: AppSettings,
     }
 }
 
@@ -296,6 +423,33 @@ mod tests {
 
         let decoded: Task = serde_json::from_value(json).expect("deserialisation");
         assert_eq!(decoded, task);
+    }
+
+    #[test]
+    fn settings_enums_match_database_and_ipc_values() {
+        for theme in Theme::ALL {
+            assert_eq!(Theme::parse(theme.as_str()), Some(theme));
+            assert_eq!(
+                serde_json::to_value(theme).expect("serialisation"),
+                theme.as_str()
+            );
+        }
+        for opener in FolderOpener::ALL {
+            assert_eq!(FolderOpener::parse(opener.as_str()), Some(opener));
+            assert_eq!(
+                serde_json::to_value(opener).expect("serialisation"),
+                opener.as_str()
+            );
+        }
+    }
+
+    #[test]
+    fn palette_colors_are_valid_hex() {
+        for color in CONTEXT_PALETTE {
+            assert_eq!(color.len(), 7);
+            assert!(color.starts_with('#'));
+            assert!(color[1..].bytes().all(|byte| byte.is_ascii_hexdigit()));
+        }
     }
 
     #[test]

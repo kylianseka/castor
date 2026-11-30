@@ -5,4 +5,5 @@ use shared::ContextId;
 pub enum Screen {
     Today,
     Context(ContextId),
+    Settings,
 }

@@ -23,6 +23,8 @@ pub enum AppError {
     ResourceMissing(String),
     #[error("ouverture impossible : {0}")]
     Launch(String),
+    #[error("raccourci global : {0}")]
+    Shortcut(String),
 }
 
 impl Serialize for AppError {

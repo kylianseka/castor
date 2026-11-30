@@ -5,6 +5,7 @@
     reason = "les props des composants Leptos sont reçues par valeur, même lorsqu'on ne fait que les lire"
 )]
 
+mod alert_dialog;
 mod badge;
 mod button;
 mod card;
@@ -13,7 +14,9 @@ mod cn;
 mod icon;
 mod input;
 mod native_select;
+mod tabs;
 
+pub use alert_dialog::AlertDialog;
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::{Card, CardContent, CardDescription, CardHeader, CardTitle};
@@ -22,3 +25,4 @@ pub use cn::cn;
 pub use icon::{Icon, icons};
 pub use input::Input;
 pub use native_select::NativeSelect;
+pub use tabs::{TabsList, TabsTrigger};

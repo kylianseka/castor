@@ -25,8 +25,13 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let conn = db::open(&data_dir.join(DATABASE_FILE))?;
+            let shortcut = db::settings::get(&conn)?.capture_shortcut;
             app.manage(commands::AppState::new(conn));
-            capture_window::register_shortcut(app.handle());
+            // Un raccourci déjà pris par un autre programme ne bloque pas le démarrage :
+            // il se change dans Paramètres.
+            if let Err(err) = capture_window::register_shortcut(app.handle(), &shortcut) {
+                eprintln!("[capture] {err}");
+            }
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -57,6 +62,13 @@ pub fn run() {
             commands::unlink_resource,
             commands::open_resource,
             commands::open_task_workspace,
+            commands::create_context,
+            commands::update_context,
+            commands::delete_context,
+            commands::count_context_tasks,
+            commands::get_settings,
+            commands::update_settings,
+            commands::pick_vscode_path,
         ])
         .run(tauri::generate_context!())
         .expect("échec du démarrage de l'application Tauri");

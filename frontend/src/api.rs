@@ -5,8 +5,8 @@ use std::fmt;
 use leptos::logging;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use shared::{
-    Context, ContextId, LocalResource, NewTask, OpenReport, ResourceId, ResourceKind, Task, TaskId,
-    TasksChanged, TodayView, args, command, event,
+    AppSettings, Context, ContextId, ContextInput, LocalResource, NewTask, OpenReport, ResourceId,
+    ResourceKind, Task, TaskId, TodayView, args, command,
 };
 use wasm_bindgen::prelude::*;
 
@@ -143,6 +143,35 @@ pub async fn open_task_workspace(task_id: TaskId) -> Result<OpenReport, ApiError
     invoke(command::OPEN_TASK_WORKSPACE, &args::ByTaskId { task_id }).await
 }
 
+pub async fn create_context(input: ContextInput) -> Result<Context, ApiError> {
+    invoke(command::CREATE_CONTEXT, &args::CreateContext { input }).await
+}
+
+pub async fn update_context(id: ContextId, input: ContextInput) -> Result<Context, ApiError> {
+    invoke(command::UPDATE_CONTEXT, &args::UpdateContext { id, input }).await
+}
+
+pub async fn delete_context(id: ContextId) -> Result<(), ApiError> {
+    invoke(command::DELETE_CONTEXT, &args::ByContextId { id }).await
+}
+
+pub async fn count_context_tasks(id: ContextId) -> Result<u32, ApiError> {
+    invoke(command::COUNT_CONTEXT_TASKS, &args::ByContextId { id }).await
+}
+
+pub async fn get_settings() -> Result<AppSettings, ApiError> {
+    invoke(command::GET_SETTINGS, &NoArgs {}).await
+}
+
+pub async fn update_settings(settings: AppSettings) -> Result<AppSettings, ApiError> {
+    invoke(command::UPDATE_SETTINGS, &args::UpdateSettings { settings }).await
+}
+
+/// `None` si l'utilisateur ferme le sélecteur sans choisir.
+pub async fn pick_vscode_path() -> Result<Option<String>, ApiError> {
+    invoke(command::PICK_VSCODE_PATH, &NoArgs {}).await
+}
+
 /// Libellé de la fenêtre Tauri qui héberge cette page (`None` hors de Tauri).
 pub fn current_window_label() -> Option<String> {
     if !is_tauri_available() {
@@ -160,24 +189,23 @@ struct EventEnvelope<T> {
     payload: T,
 }
 
-/// Abonne `callback` à l'événement `tasks-changed` pour toute la durée de vie de
-/// l'application : la closure est volontairement conservée et jamais désabonnée.
-pub async fn on_tasks_changed(
-    mut callback: impl FnMut(TasksChanged) + 'static,
+/// Abonne `callback` à un événement du backend pour toute la durée de vie de la
+/// fenêtre : la closure est volontairement conservée et jamais désabonnée.
+pub async fn listen<T: DeserializeOwned + 'static>(
+    name: &'static str,
+    mut callback: impl FnMut(T) + 'static,
 ) -> Result<(), ApiError> {
     if !is_tauri_available() {
         return Err(ApiError::TauriUnavailable);
     }
     let handler =
         Closure::<dyn FnMut(JsValue)>::new(
-            move |raw: JsValue| match serde_wasm_bindgen::from_value::<EventEnvelope<TasksChanged>>(
-                raw,
-            ) {
+            move |raw: JsValue| match serde_wasm_bindgen::from_value::<EventEnvelope<T>>(raw) {
                 Ok(envelope) => callback(envelope.payload),
-                Err(err) => logging::error!("événement {} illisible : {err}", event::TASKS_CHANGED),
+                Err(err) => logging::error!("événement {name} illisible : {err}"),
             },
         );
-    tauri_listen(event::TASKS_CHANGED, &handler)
+    tauri_listen(name, &handler)
         .await
         .map_err(|err| backend_error(&err))?;
     handler.forget();

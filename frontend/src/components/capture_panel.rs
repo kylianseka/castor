@@ -9,11 +9,18 @@ use shared::Context;
 use super::task_item::{ContextLabel, format_due_date, local_now, priority_variant};
 use super::ui::{Badge, Input};
 use crate::api::{self, ApiError};
+use crate::theme;
 
 /// Fenêtre de capture rapide : saisie en langage naturel avec aperçu du parsing.
 #[component]
 pub fn CapturePanel() -> impl IntoView {
     let contexts = LocalResource::new(api::list_contexts);
+    let settings = LocalResource::new(api::get_settings);
+    Effect::new(move |_| {
+        if let Some(Ok(current)) = settings.get() {
+            theme::apply(current.theme);
+        }
+    });
     let text = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
     let input_ref = NodeRef::<html::Input>::new();
@@ -32,7 +39,12 @@ pub fn CapturePanel() -> impl IntoView {
             focus_input();
         }
     });
-    let _refocus_on_show = window_event_listener(ev::focus, move |_| focus_input());
+    // Contextes et thème ont pu changer dans la fenêtre principale depuis la dernière ouverture.
+    let _refresh_on_show = window_event_listener(ev::focus, move |_| {
+        contexts.refetch();
+        settings.refetch();
+        focus_input();
+    });
 
     let submit = move || {
         let input = text.get();

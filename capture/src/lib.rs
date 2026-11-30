@@ -8,7 +8,7 @@ use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime};
 use shared::{Context, Priority};
 
 /// Contexte utilisé quand `#tag` est absent ou ne correspond à aucun contexte.
-pub const FALLBACK_CONTEXT: &str = "Inbox";
+pub use shared::FALLBACK_CONTEXT;
 
 /// Heure retenue quand seule une date est saisie (« vendredi »).
 const DEFAULT_DUE_TIME: (u32, u32) = (18, 0);

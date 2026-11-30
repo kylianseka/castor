@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use shared::Context;
 
-use super::ui::{Button, ButtonSize, ButtonVariant, cn};
+use super::ui::{Icon, cn, icons};
 use crate::api::ApiError;
 use crate::screen::Screen;
 
@@ -13,9 +13,9 @@ const ITEM_ACTIVE: &str = "bg-accent text-accent-foreground font-medium";
 pub fn ContextSidebar(
     contexts: LocalResource<Result<Vec<Context>, ApiError>>,
     screen: RwSignal<Screen>,
-    is_dark: RwSignal<bool>,
 ) -> impl IntoView {
     let is_today = move || screen.get() == Screen::Today;
+    let is_settings = move || screen.get() == Screen::Settings;
     view! {
         <aside class="bg-muted/40 flex w-60 shrink-0 flex-col border-r">
             <div class="px-5 py-5">
@@ -70,14 +70,15 @@ pub fn ContextSidebar(
                 }}
             </nav>
             <div class="border-t p-2">
-                <Button
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Sm
-                    class="w-full justify-start"
-                    on:click=move |_| is_dark.update(|dark| *dark = !*dark)
+                <button
+                    type="button"
+                    class=move || cn(&[ITEM, if is_settings() { ITEM_ACTIVE } else { "" }])
+                    aria-current=move || is_settings().then_some("page")
+                    on:click=move |_| screen.set(Screen::Settings)
                 >
-                    {move || if is_dark.get() { "Thème clair" } else { "Thème sombre" }}
-                </Button>
+                    <Icon paths=icons::SETTINGS />
+                    "Paramètres"
+                </button>
             </div>
         </aside>
     }

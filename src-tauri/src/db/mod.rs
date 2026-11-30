@@ -1,5 +1,6 @@
 pub mod contexts;
 pub mod resources;
+pub mod settings;
 pub mod tasks;
 pub mod today;
 
@@ -13,6 +14,7 @@ use crate::error::AppResult;
 const MIGRATIONS_SLICE: &[M<'_>] = &[
     M::up(include_str!("migrations/001_initial.sql")),
     M::up(include_str!("migrations/002_frog.sql")),
+    M::up(include_str!("migrations/003_settings.sql")),
 ];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATIONS_SLICE);
 

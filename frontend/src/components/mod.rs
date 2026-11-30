@@ -7,6 +7,7 @@ mod capture_panel;
 mod context_sidebar;
 mod new_task_form;
 mod resource_panel;
+mod settings_panel;
 mod task_item;
 mod task_panel;
 mod today_panel;
@@ -14,6 +15,7 @@ pub mod ui;
 
 pub use capture_panel::CapturePanel;
 pub use context_sidebar::ContextSidebar;
+pub use settings_panel::SettingsPanel;
 pub use task_item::ExpandedTask;
 pub use task_panel::TaskPanel;
 pub use today_panel::TodayPanel;
