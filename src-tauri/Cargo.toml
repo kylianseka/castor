@@ -1,0 +1,23 @@
+[package]
+name = "taskflow"
+description = "TaskFlow Desktop : gestion de tâches local-first et lancement d'espaces de travail"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+name = "taskflow_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+shared.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.13.0", features = [] }
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+[build]
+target = "index.html"
+dist = "dist"
+
+[serve]
+port = 1420
+open = false
+
+[watch]
+watch = ["index.html", "src", "styles", "../shared/src"]
+
+[tools]
+tailwindcss = "4.3.3"

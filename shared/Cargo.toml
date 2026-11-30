@@ -1,0 +1,16 @@
+[package]
+name = "shared"
+description = "Types partagés entre le backend Tauri et le frontend Leptos"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

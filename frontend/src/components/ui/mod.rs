@@ -1,0 +1,18 @@
+//! Composants de base portés depuis shadcn/ui (style « new-york », Tailwind v4).
+
+#![allow(
+    clippy::needless_pass_by_value,
+    reason = "les props des composants Leptos sont reçues par valeur, même lorsqu'on ne fait que les lire"
+)]
+
+mod badge;
+mod button;
+mod card;
+mod cn;
+mod input;
+
+pub use badge::{Badge, BadgeVariant};
+pub use button::{Button, ButtonSize, ButtonVariant};
+pub use card::{Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle};
+pub use cn::cn;
+pub use input::Input;

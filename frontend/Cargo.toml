@@ -1,0 +1,21 @@
+[package]
+name = "frontend"
+description = "Interface Leptos (CSR, WebAssembly) de TaskFlow Desktop"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+shared.workspace = true
+serde.workspace = true
+console_error_panic_hook = "0.1.7"
+js-sys = "0.3.107"
+leptos = { version = "0.8.23", features = ["csr"] }
+serde-wasm-bindgen = "0.6.5"
+tw_merge = "0.1.22"
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+
+[lints]
+workspace = true
