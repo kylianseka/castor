@@ -6,7 +6,7 @@ use leptos::{
 };
 use shared::{Context, Task, TaskId};
 
-use super::ui::{Icon, Input, cn, icons};
+use super::ui::{Icon, cn, icons};
 use crate::api::{self, ApiError};
 use crate::screen::Screen;
 
@@ -114,12 +114,15 @@ pub fn CommandPalette(
                 >
                     <div class="flex items-center gap-2 border-b px-3">
                         <Icon paths=icons::SEARCH class="text-muted-foreground" />
-                        <Input
-                            value=query
+                        // Champ nu, comme le CommandInput de shadcn : pas de bordure ni de
+                        // contour de focus, la boîte entière fait office de champ.
+                        <input
                             node_ref=input_ref
+                            type="text"
+                            class="placeholder:text-muted-foreground h-11 w-full bg-transparent py-3 text-sm outline-none focus:outline-none focus-visible:outline-none"
                             placeholder="Rechercher une tâche, un contexte, une action…"
-                            aria_label="Rechercher dans la palette"
-                            class="h-11 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                            aria-label="Rechercher dans la palette"
+                            bind:value=query
                             on:keydown=on_keydown
                         />
                     </div>
@@ -176,7 +179,7 @@ fn PaletteResults(
     on_run: Callback<PaletteItem>,
 ) -> impl IntoView {
     view! {
-        <ul role="listbox" aria-label="Résultats" class="max-h-80 overflow-y-auto p-1">
+        <ul role="listbox" aria-label="Résultats" class="max-h-80 overflow-y-auto p-1 [scrollbar-width:thin]">
             {move || {
                 let list = items.get();
                 if list.is_empty() {
