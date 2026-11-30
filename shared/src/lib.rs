@@ -20,6 +20,14 @@ pub mod command {
     pub const GET_TODAY: &str = "get_today";
     pub const SET_FROG: &str = "set_frog";
     pub const CLEAR_FROG: &str = "clear_frog";
+    pub const CAPTURE_TASK: &str = "capture_task";
+    pub const HIDE_CAPTURE_WINDOW: &str = "hide_capture_window";
+}
+
+/// Libellés des fenêtres déclarées dans `tauri.conf.json`.
+pub mod window {
+    pub const MAIN: &str = "main";
+    pub const CAPTURE: &str = "capture";
 }
 
 /// Noms des événements émis par le backend.
@@ -133,6 +141,11 @@ pub mod args {
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     pub struct ById {
         pub id: TaskId,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct CaptureTask {
+        pub input: String,
     }
 }
 

@@ -3,7 +3,14 @@ mod app;
 mod components;
 mod screen;
 
+use shared::window;
+
 fn main() {
     console_error_panic_hook::set_once();
-    leptos::mount::mount_to_body(app::App);
+    // Le même WASM sert les deux fenêtres : on choisit l'interface selon la fenêtre hôte.
+    if api::current_window_label().as_deref() == Some(window::CAPTURE) {
+        leptos::mount::mount_to_body(components::CapturePanel);
+    } else {
+        leptos::mount::mount_to_body(app::App);
+    }
 }

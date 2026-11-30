@@ -1,12 +1,16 @@
+mod capture_window;
 mod commands;
 mod db;
 mod error;
+mod quick_capture;
 
-use tauri::Manager;
+use shared::window;
+use tauri::{Manager, WindowEvent};
 
 const DATABASE_FILE: &str = "taskflow.db";
 
-/// Démarre l'application Tauri, ouvre la base SQLite et enregistre les commandes IPC.
+/// Démarre l'application Tauri, ouvre la base SQLite, enregistre le raccourci
+/// global de capture et les commandes IPC.
 ///
 /// # Panics
 ///
@@ -14,12 +18,26 @@ const DATABASE_FILE: &str = "taskflow.db";
 /// initialisés : l'application ne peut alors pas fonctionner du tout.
 pub fn run() {
     tauri::Builder::default()
+        .plugin(capture_window::shortcut_plugin())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let conn = db::open(&data_dir.join(DATABASE_FILE))?;
             app.manage(commands::AppState::new(conn));
+            capture_window::register_shortcut(app.handle());
             Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            // La fenêtre de capture, cachée, garderait sinon l'application en vie.
+            WindowEvent::CloseRequested { .. } if window.label() == window::MAIN => {
+                window.app_handle().exit(0);
+            }
+            WindowEvent::Focused(false) if window.label() == window::CAPTURE => {
+                if let Err(err) = window.hide() {
+                    eprintln!("[capture] masquage impossible : {err}");
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_contexts,
@@ -30,6 +48,8 @@ pub fn run() {
             commands::get_today,
             commands::set_frog,
             commands::clear_frog,
+            commands::capture_task,
+            commands::hide_capture_window,
         ])
         .run(tauri::generate_context!())
         .expect("échec du démarrage de l'application Tauri");

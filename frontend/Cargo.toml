@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 shared.workspace = true
+capture.workspace = true
 serde.workspace = true
 chrono.workspace = true
 console_error_panic_hook = "0.1.7"

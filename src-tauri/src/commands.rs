@@ -10,8 +10,8 @@ use rusqlite::Connection;
 use shared::{Context, ContextId, NewTask, Task, TaskId, TasksChanged, TodayView, event};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::db;
 use crate::error::{AppError, AppResult};
+use crate::{capture_window, db, quick_capture};
 
 /// État partagé : une seule connexion SQLite, sérialisée par un mutex.
 pub struct AppState {
@@ -92,6 +92,26 @@ pub fn clear_frog(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
         Some(task) => notify_tasks_changed(&app, task.context_id),
         None => Ok(()),
     }
+}
+
+/// Crée une tâche depuis la saisie rapide, puis referme la fenêtre de capture.
+#[tauri::command]
+pub fn capture_task(app: AppHandle, state: State<'_, AppState>, input: String) -> AppResult<Task> {
+    let task = {
+        let conn = state.db()?;
+        let contexts = db::contexts::list(&conn)?;
+        let new_task =
+            quick_capture::build_new_task(&input, Local::now().naive_local(), &contexts)?;
+        db::tasks::create(&conn, &new_task, Utc::now())?
+    };
+    notify_tasks_changed(&app, task.context_id)?;
+    capture_window::hide(&app)?;
+    Ok(task)
+}
+
+#[tauri::command]
+pub fn hide_capture_window(app: AppHandle) -> AppResult<()> {
+    capture_window::hide(&app)
 }
 
 /// « Aujourd'hui » au sens de l'utilisateur : la date locale, pas la date UTC.

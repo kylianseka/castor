@@ -1,4 +1,4 @@
-use leptos::prelude::*;
+use leptos::{html, prelude::*};
 
 use super::cn;
 
@@ -12,10 +12,12 @@ pub fn Input(
     #[prop(into, optional)] placeholder: String,
     #[prop(into, optional)] aria_label: String,
     #[prop(into, optional)] class: String,
+    #[prop(optional)] node_ref: NodeRef<html::Input>,
 ) -> impl IntoView {
     let classes = cn(&[BASE, &class]);
     view! {
         <input
+            node_ref=node_ref
             type=input_type
             class=classes
             placeholder=placeholder

@@ -11,6 +11,9 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "window"], js_name = getCurrentWindow, catch)]
+    fn tauri_current_window() -> Result<JsValue, JsValue>;
+
     #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "core"], js_name = invoke, catch)]
     async fn tauri_invoke(command: &str, args: JsValue) -> Result<JsValue, JsValue>;
 
@@ -101,6 +104,25 @@ pub async fn set_frog(id: TaskId) -> Result<Task, ApiError> {
 
 pub async fn clear_frog() -> Result<(), ApiError> {
     invoke(command::CLEAR_FROG, &NoArgs {}).await
+}
+
+pub async fn capture_task(input: String) -> Result<Task, ApiError> {
+    invoke(command::CAPTURE_TASK, &args::CaptureTask { input }).await
+}
+
+pub async fn hide_capture_window() -> Result<(), ApiError> {
+    invoke(command::HIDE_CAPTURE_WINDOW, &NoArgs {}).await
+}
+
+/// Libellé de la fenêtre Tauri qui héberge cette page (`None` hors de Tauri).
+pub fn current_window_label() -> Option<String> {
+    if !is_tauri_available() {
+        return None;
+    }
+    let current = tauri_current_window().ok()?;
+    js_sys::Reflect::get(&current, &JsValue::from_str("label"))
+        .ok()?
+        .as_string()
 }
 
 /// Enveloppe des événements Tauri : seule la charge utile nous intéresse.

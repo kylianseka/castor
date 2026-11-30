@@ -17,6 +17,8 @@ pub enum AppError {
     LockPoisoned,
     #[error("échec d'émission de l'événement : {0}")]
     Event(String),
+    #[error("opération sur la fenêtre impossible : {0}")]
+    Window(String),
 }
 
 impl Serialize for AppError {
