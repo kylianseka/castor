@@ -1,15 +1,22 @@
-//! Wrappers typés autour de `invoke` de Tauri.
+//! Wrappers typés autour de `invoke` et `listen` de Tauri.
 
 use std::fmt;
 
-use serde::{Serialize, de::DeserializeOwned};
-use shared::{PingArgs, PingRequest, PingResponse, command};
+use leptos::logging;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use shared::{Context, ContextId, NewTask, Task, TaskId, TasksChanged, args, command, event};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "core"], js_name = invoke, catch)]
     async fn tauri_invoke(command: &str, args: JsValue) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "event"], js_name = listen, catch)]
+    async fn tauri_listen(
+        event: &str,
+        handler: &Closure<dyn FnMut(JsValue)>,
+    ) -> Result<JsValue, JsValue>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +37,7 @@ impl fmt::Display for ApiError {
                 )
             }
             Self::Serialize(detail) => write!(f, "arguments invalides : {detail}"),
-            Self::Backend(detail) => write!(f, "erreur du backend : {detail}"),
+            Self::Backend(detail) => write!(f, "{detail}"),
             Self::Deserialize(detail) => write!(f, "réponse inattendue : {detail}"),
         }
     }
@@ -43,6 +50,10 @@ fn is_tauri_available() -> bool {
         .is_ok_and(|tauri| !tauri.is_undefined())
 }
 
+fn backend_error(err: &JsValue) -> ApiError {
+    ApiError::Backend(err.as_string().unwrap_or_else(|| format!("{err:?}")))
+}
+
 async fn invoke<A: Serialize, R: DeserializeOwned>(command: &str, args: &A) -> Result<R, ApiError> {
     if !is_tauri_available() {
         return Err(ApiError::TauriUnavailable);
@@ -51,13 +62,59 @@ async fn invoke<A: Serialize, R: DeserializeOwned>(command: &str, args: &A) -> R
         serde_wasm_bindgen::to_value(args).map_err(|err| ApiError::Serialize(err.to_string()))?;
     let value = tauri_invoke(command, js_args)
         .await
-        .map_err(|err| ApiError::Backend(err.as_string().unwrap_or_else(|| format!("{err:?}"))))?;
+        .map_err(|err| backend_error(&err))?;
     serde_wasm_bindgen::from_value(value).map_err(|err| ApiError::Deserialize(err.to_string()))
 }
 
-pub async fn ping(message: String) -> Result<PingResponse, ApiError> {
-    let args = PingArgs {
-        request: PingRequest { message },
-    };
-    invoke(command::PING, &args).await
+#[derive(Serialize)]
+struct NoArgs {}
+
+pub async fn list_contexts() -> Result<Vec<Context>, ApiError> {
+    invoke(command::LIST_CONTEXTS, &NoArgs {}).await
+}
+
+pub async fn list_tasks(context_id: ContextId) -> Result<Vec<Task>, ApiError> {
+    invoke(command::LIST_TASKS, &args::ListTasks { context_id }).await
+}
+
+pub async fn create_task(input: NewTask) -> Result<Task, ApiError> {
+    invoke(command::CREATE_TASK, &args::CreateTask { input }).await
+}
+
+pub async fn toggle_task_completed(id: TaskId) -> Result<Task, ApiError> {
+    invoke(command::TOGGLE_TASK_COMPLETED, &args::ById { id }).await
+}
+
+pub async fn delete_task(id: TaskId) -> Result<(), ApiError> {
+    invoke(command::DELETE_TASK, &args::ById { id }).await
+}
+
+/// Enveloppe des événements Tauri : seule la charge utile nous intéresse.
+#[derive(Deserialize)]
+struct EventEnvelope<T> {
+    payload: T,
+}
+
+/// Abonne `callback` à l'événement `tasks-changed` pour toute la durée de vie de
+/// l'application : la closure est volontairement conservée et jamais désabonnée.
+pub async fn on_tasks_changed(
+    mut callback: impl FnMut(TasksChanged) + 'static,
+) -> Result<(), ApiError> {
+    if !is_tauri_available() {
+        return Err(ApiError::TauriUnavailable);
+    }
+    let handler =
+        Closure::<dyn FnMut(JsValue)>::new(
+            move |raw: JsValue| match serde_wasm_bindgen::from_value::<EventEnvelope<TasksChanged>>(
+                raw,
+            ) {
+                Ok(envelope) => callback(envelope.payload),
+                Err(err) => logging::error!("événement {} illisible : {err}", event::TASKS_CHANGED),
+            },
+        );
+    tauri_listen(event::TASKS_CHANGED, &handler)
+        .await
+        .map_err(|err| backend_error(&err))?;
+    handler.forget();
+    Ok(())
 }

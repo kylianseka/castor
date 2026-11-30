@@ -8,11 +8,13 @@
 mod badge;
 mod button;
 mod card;
+mod checkbox;
 mod cn;
 mod input;
 
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
-pub use card::{Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle};
+pub use card::{Card, CardContent, CardDescription, CardHeader, CardTitle};
+pub use checkbox::Checkbox;
 pub use cn::cn;
 pub use input::Input;

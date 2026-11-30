@@ -34,9 +34,3 @@ pub fn CardContent(#[prop(into, optional)] class: String, children: Children) ->
     let classes = cn(&["px-6", &class]);
     view! { <div class=classes>{children()}</div> }
 }
-
-#[component]
-pub fn CardFooter(#[prop(into, optional)] class: String, children: Children) -> impl IntoView {
-    let classes = cn(&["flex items-center px-6", &class]);
-    view! { <div class=classes>{children()}</div> }
-}
