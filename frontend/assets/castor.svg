@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="castor-title">
+  <title id="castor-title">Castor</title>
+  <!-- Fond d'icône -->
+  <rect width="512" height="512" rx="112" fill="#F4E4CC"/>
+  <!-- Oreilles -->
+  <circle cx="148" cy="150" r="50" fill="#7A3E1D"/>
+  <circle cx="364" cy="150" r="50" fill="#7A3E1D"/>
+  <circle cx="148" cy="152" r="24" fill="#4E2611"/>
+  <circle cx="364" cy="152" r="24" fill="#4E2611"/>
+  <!-- Tête -->
+  <ellipse cx="256" cy="278" rx="172" ry="158" fill="#9A5228"/>
+  <!-- Mèche du front, plus sombre -->
+  <path d="M206 140 Q256 112 306 140 Q284 170 256 166 Q228 170 206 140 Z" fill="#7A3E1D"/>
+  <!-- Museau -->
+  <ellipse cx="256" cy="336" rx="104" ry="84" fill="#C98A5C"/>
+  <!-- Yeux -->
+  <circle cx="186" cy="244" r="19" fill="#24150D"/>
+  <circle cx="326" cy="244" r="19" fill="#24150D"/>
+  <circle cx="192" cy="238" r="6" fill="#FFFFFF"/>
+  <circle cx="332" cy="238" r="6" fill="#FFFFFF"/>
+  <!-- Nez -->
+  <ellipse cx="256" cy="296" rx="42" ry="29" fill="#2A1A12"/>
+  <ellipse cx="244" cy="287" rx="12" ry="6" fill="#5A3B2A"/>
+  <!-- Bouche -->
+  <path d="M256 325 V340 M256 340 Q236 352 222 344 M256 340 Q276 352 290 344" fill="none" stroke="#5A2C14" stroke-width="7" stroke-linecap="round"/>
+  <!-- Incisives -->
+  <rect x="230" y="346" width="52" height="58" rx="9" fill="#FFF8EC" stroke="#E4D3B8" stroke-width="3"/>
+  <line x1="256" y1="348" x2="256" y2="402" stroke="#E4D3B8" stroke-width="4"/>
+  <!-- Pastille « tâche faite » -->
+  <circle cx="404" cy="404" r="62" fill="#16A34A" stroke="#F4E4CC" stroke-width="12"/>
+  <path d="M376 404 L396 424 L434 384" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -20,7 +20,8 @@ pub fn ContextSidebar(
     let palette = use_context::<PaletteOpen>().map(|PaletteOpen(open)| open);
     view! {
         <aside class="bg-muted/40 flex w-60 shrink-0 flex-col border-r">
-            <div class="px-5 py-5">
+            <div class="flex items-center gap-2.5 px-5 py-5">
+                <img src="/castor.svg" alt="" class="size-8 shrink-0" />
                 <span class="text-lg font-semibold tracking-tight">"Castor"</span>
             </div>
             {palette
