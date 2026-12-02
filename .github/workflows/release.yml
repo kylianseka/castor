@@ -1,0 +1,53 @@
+# Publication : un tag vX.Y.Z construit l'installeur Windows et crée une Release en brouillon.
+# Le brouillon est relu puis publié à la main sur GitHub.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Installeur Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Vérifier que le tag correspond à la version du Cargo.toml
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            Write-Error "Le tag $env:GITHUB_REF_NAME ne correspond pas à la version $version du Cargo.toml"
+            exit 1
+          }
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk@0.22.2
+
+      - uses: tauri-apps/tauri-action@action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tauriScript: npx --yes @tauri-apps/cli@2.13.0
+          tagName: ${{ github.ref_name }}
+          releaseName: Castor ${{ github.ref_name }}
+          releaseDraft: true
+          prerelease: false
+          releaseBody: |
+            Téléchargez **Castor_*_x64-setup.exe** ci-dessous puis lancez-le.
+
+            Au premier lancement, Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » :
+            l'installeur n'est pas encore signé. Cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
+
+            Nouveautés : voir le [journal des versions](https://github.com/kylianseka/castor/blob/main/CHANGELOG.md).
