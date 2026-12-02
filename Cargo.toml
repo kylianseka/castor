@@ -31,3 +31,8 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Le WASM du frontend garde sa section `target_features` : sans elle, wasm-opt
+# ignore les extensions activées par Rust (bulk-memory) et rejette le binaire.
+[profile.release.package.frontend]
+strip = false
