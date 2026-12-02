@@ -10,9 +10,7 @@ pub enum ButtonVariant {
     Default,
     Destructive,
     Outline,
-    Secondary,
     Ghost,
-    Link,
 }
 
 impl ButtonVariant {
@@ -25,11 +23,7 @@ impl ButtonVariant {
             Self::Outline => {
                 "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50"
             }
-            Self::Secondary => {
-                "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80"
-            }
             Self::Ghost => "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-            Self::Link => "text-primary underline-offset-4 hover:underline",
         }
     }
 }
@@ -39,7 +33,6 @@ pub enum ButtonSize {
     #[default]
     Default,
     Sm,
-    Lg,
     Icon,
 }
 
@@ -48,7 +41,6 @@ impl ButtonSize {
         match self {
             Self::Default => "h-9 px-4 py-2 has-[>svg]:px-3",
             Self::Sm => "h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5",
-            Self::Lg => "h-10 rounded-md px-6 has-[>svg]:px-4",
             Self::Icon => "size-9",
         }
     }

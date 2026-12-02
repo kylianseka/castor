@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["shared", "src-tauri", "frontend"]
+members = ["shared", "capture", "src-tauri", "frontend"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,8 +10,10 @@ license = "MIT"
 
 [workspace.dependencies]
 shared = { path = "shared" }
+capture = { path = "capture" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -29,3 +31,8 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Le WASM du frontend garde sa section `target_features` : sans elle, wasm-opt
+# ignore les extensions activées par Rust (bulk-memory) et rejette le binaire.
+[profile.release.package.frontend]
+strip = false

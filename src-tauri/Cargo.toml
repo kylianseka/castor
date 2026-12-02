@@ -1,6 +1,6 @@
 [package]
 name = "taskflow"
-description = "TaskFlow Desktop : gestion de tâches local-first et lancement d'espaces de travail"
+description = "Castor : gestion de tâches local-first et lancement d'espaces de travail"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -15,9 +15,21 @@ tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
 shared.workspace = true
+capture.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite_migration = "2.9.0"
+# Utilisé directement : tauri-plugin-dialog 2.8 dépend de rfd 0.17 (gtk 0.18),
+# incompatible avec gtk 0.19 de Tauri 2.13.
+rfd = { version = "0.18.0", default-features = false, features = ["gtk3"] }
 tauri = { version = "2.13.0", features = [] }
+tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-notification = "2.8.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["time"] }
 
 [lints]
 workspace = true

@@ -1,146 +1,100 @@
-use leptos::{logging, prelude::*};
+use leptos::{ev, logging, prelude::*, task::spawn_local};
+use serde::de::DeserializeOwned;
+use shared::{AppSettings, TasksChanged, event};
 
 use crate::api;
-use crate::components::ui::{
-    Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, CardContent, CardDescription,
-    CardFooter, CardHeader, CardTitle, Input,
+use crate::components::{
+    CommandPalette, ContextSidebar, ExpandedTask, FocusBar, FocusScreen, PaletteOpen,
+    SettingsPanel, TaskPanel, TodayPanel, provide_focus_signal,
 };
+use crate::screen::Screen;
+use crate::theme;
 
-/// Écran de démonstration de la Phase 0 : aller-retour IPC et design system.
 #[component]
 pub fn App() -> impl IntoView {
-    let is_dark = RwSignal::new(false);
-    Effect::new(move |_| apply_theme(is_dark.get()));
+    // Incrémentés à chaque événement du backend pour recharger les données concernées.
+    let tasks_version = RwSignal::new(0_u32);
+    let contexts_version = RwSignal::new(0_u32);
+    let contexts = LocalResource::new(move || {
+        contexts_version.track();
+        api::list_contexts()
+    });
+    let settings = LocalResource::new(api::get_settings);
+    let screen = RwSignal::new(Screen::Today);
+    provide_context(ExpandedTask(RwSignal::new(None)));
+    provide_focus_signal();
+    let palette_open = RwSignal::new(false);
+    provide_context(PaletteOpen(palette_open));
+    // Ctrl+K ouvre ou ferme la palette depuis n'importe quel écran.
+    let _palette_shortcut = window_event_listener(ev::keydown, move |event| {
+        if (event.ctrl_key() || event.meta_key()) && event.key().eq_ignore_ascii_case("k") {
+            event.prevent_default();
+            palette_open.update(|open| *open = !*open);
+        }
+    });
+
+    subscribe(event::TASKS_CHANGED, move |_: TasksChanged| {
+        bump(tasks_version);
+    });
+    // Supprimer un contexte supprime aussi ses tâches : on recharge les deux.
+    subscribe(event::CONTEXTS_CHANGED, move |(): ()| {
+        bump(contexts_version);
+        bump(tasks_version);
+    });
+    subscribe(event::SETTINGS_CHANGED, move |_: AppSettings| {
+        settings.refetch();
+    });
+    // « Agrandir » depuis la barre flottante ouvre l'écran Focus plein.
+    subscribe(event::FOCUS_EXPANDED, move |(): ()| {
+        screen.set(Screen::Focus);
+    });
+
+    Effect::new(move |_| {
+        if let Some(Ok(current)) = settings.get() {
+            theme::apply(current.theme);
+        }
+    });
+    // Revient à « Aujourd'hui » si le contexte affiché vient d'être supprimé.
+    Effect::new(move |_| {
+        if let Some(Ok(list)) = contexts.get()
+            && let Screen::Context(id) = screen.get_untracked()
+            && !list.iter().any(|context| context.id == id)
+        {
+            screen.set(Screen::Today);
+        }
+    });
 
     view! {
-        <main class="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-8">
-            <header class="flex items-center justify-between">
-                <div>
-                    <h1 class="text-2xl font-semibold tracking-tight">"TaskFlow Desktop"</h1>
-                    <p class="text-muted-foreground text-sm">
-                        "Phase 0 : socle Tauri 2 + Leptos + design system shadcn"
-                    </p>
-                </div>
-                <Button
-                    variant=ButtonVariant::Outline
-                    size=ButtonSize::Sm
-                    on:click=move |_| is_dark.update(|dark| *dark = !*dark)
-                >
-                    {move || if is_dark.get() { "Thème clair" } else { "Thème sombre" }}
-                </Button>
-            </header>
-            <PingCard />
-            <ShowcaseCard />
-        </main>
-    }
-}
-
-#[component]
-fn PingCard() -> impl IntoView {
-    let message = RwSignal::new("Bonjour TaskFlow".to_owned());
-    let ping_action = Action::new_local(|message: &String| api::ping(message.clone()));
-
-    view! {
-        <Card>
-            <CardHeader>
-                <CardTitle>"Aller-retour IPC"</CardTitle>
-                <CardDescription>
-                    "Le frontend WASM appelle la commande Rust « ping » via invoke()."
-                </CardDescription>
-            </CardHeader>
-            <CardContent class="flex gap-2">
-                <Input value=message placeholder="Message à envoyer" aria_label="Message à envoyer" />
-                <Button
-                    disabled=ping_action.pending()
-                    on:click=move |_| {
-                        ping_action.dispatch(message.get());
+        <div class="flex h-screen">
+            <ContextSidebar contexts screen />
+            <div class="flex min-w-0 flex-1 flex-col">
+            <Show when=move || screen.get() != Screen::Focus>
+                <FocusBar floating=false />
+            </Show>
+            <main class="flex-1 overflow-y-auto">
+                {move || match screen.get() {
+                    Screen::Today => view! { <TodayPanel contexts tasks_version /> }.into_any(),
+                    Screen::Context(context_id) => {
+                        view! { <TaskPanel context_id contexts tasks_version /> }.into_any()
                     }
-                >
-                    "Ping"
-                </Button>
-            </CardContent>
-            <CardFooter class="gap-2">
-                {move || match ping_action.value().get() {
-                    None => view! { <Badge variant=BadgeVariant::Outline>"En attente"</Badge> }.into_any(),
-                    Some(Ok(response)) => view! {
-                        <Badge>"OK"</Badge>
-                        <span class="text-sm">{response.reply}</span>
-                        <Badge variant=BadgeVariant::Secondary>
-                            {format!("backend v{}", response.backend_version)}
-                        </Badge>
-                    }
-                        .into_any(),
-                    Some(Err(err)) => view! {
-                        <Badge variant=BadgeVariant::Destructive>"Erreur"</Badge>
-                        <span class="text-destructive text-sm">{err.to_string()}</span>
-                    }
-                        .into_any(),
+                    Screen::Settings => view! { <SettingsPanel contexts settings /> }.into_any(),
+                    Screen::Focus => view! { <FocusScreen contexts /> }.into_any(),
                 }}
-            </CardFooter>
-        </Card>
+            </main>
+            </div>
+            <CommandPalette contexts screen />
+        </div>
     }
 }
 
-#[component]
-fn ShowcaseCard() -> impl IntoView {
-    view! {
-        <Card>
-            <CardHeader>
-                <CardTitle>"Composants de base"</CardTitle>
-                <CardDescription>"Variantes portées depuis shadcn/ui."</CardDescription>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-4">
-                <div class="flex flex-wrap gap-2">
-                    <Button>"Default"</Button>
-                    <Button variant=ButtonVariant::Secondary>"Secondary"</Button>
-                    <Button variant=ButtonVariant::Outline>"Outline"</Button>
-                    <Button variant=ButtonVariant::Ghost>"Ghost"</Button>
-                    <Button variant=ButtonVariant::Destructive>"Destructive"</Button>
-                    <Button variant=ButtonVariant::Link>"Link"</Button>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <Button size=ButtonSize::Sm>"Petit"</Button>
-                    <Button>"Normal"</Button>
-                    <Button size=ButtonSize::Lg>"Grand"</Button>
-                    <Button variant=ButtonVariant::Outline size=ButtonSize::Icon>
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                        >
-                            <path d="M5 12h14" />
-                            <path d="M12 5v14" />
-                        </svg>
-                        <span class="sr-only">"Ajouter"</span>
-                    </Button>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    <Badge>"Haute"</Badge>
-                    <Badge variant=BadgeVariant::Secondary>"Moyenne"</Badge>
-                    <Badge variant=BadgeVariant::Outline>"Basse"</Badge>
-                    <Badge variant=BadgeVariant::Destructive>"En retard"</Badge>
-                </div>
-            </CardContent>
-        </Card>
-    }
+fn bump(version: RwSignal<u32>) {
+    version.update(|value| *value = value.wrapping_add(1));
 }
 
-fn apply_theme(is_dark: bool) {
-    let Some(root) = document().document_element() else {
-        logging::error!("élément racine du document introuvable");
-        return;
-    };
-    let result = if is_dark {
-        root.set_attribute("class", "dark")
-    } else {
-        root.remove_attribute("class")
-    };
-    if let Err(err) = result {
-        logging::error!("impossible d'appliquer le thème : {err:?}");
-    }
+fn subscribe<T: DeserializeOwned + 'static>(name: &'static str, callback: impl FnMut(T) + 'static) {
+    spawn_local(async move {
+        if let Err(err) = api::listen(name, callback).await {
+            logging::error!("abonnement à « {name} » impossible : {err}");
+        }
+    });
 }

@@ -1,0 +1,46 @@
+# Vérifications à chaque push et pull request : format, lints stricts, tests, build du frontend.
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    name: Format, clippy, tests et build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk@0.22.2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      # Construit le frontend en premier : l'application Tauri embarque son dossier dist.
+      - name: Build du frontend
+        working-directory: frontend
+        run: trunk build --release
+
+      - name: Clippy (pedantic, avertissements bloquants)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace

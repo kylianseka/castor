@@ -1,6 +1,6 @@
 [package]
 name = "frontend"
-description = "Interface Leptos (CSR, WebAssembly) de TaskFlow Desktop"
+description = "Interface Leptos (CSR, WebAssembly) de Castor"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -8,7 +8,9 @@ license.workspace = true
 
 [dependencies]
 shared.workspace = true
+capture.workspace = true
 serde.workspace = true
+chrono.workspace = true
 console_error_panic_hook = "0.1.7"
 js-sys = "0.3.107"
 leptos = { version = "0.8.23", features = ["csr"] }

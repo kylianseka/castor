@@ -1,0 +1,14 @@
+[package]
+name = "capture"
+description = "Parseur de saisie rapide en langage naturel (dates, #contexte, !priorité)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+shared.workspace = true
+chrono.workspace = true
+
+[lints]
+workspace = true
